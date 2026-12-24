@@ -262,10 +262,9 @@ async function readOne(env: Env, post: Claimed, deps: Deps): Promise<'done' | 's
       if (named?.results.length === 1) await finish(env, named.results[0].id, post.id, verdict.do);
       else await ignore(env, post.id, verdict.do);
     } else if (verdict.do === 'publish' || verdict.do === 'review') {
-      const { photos, whole } = room ? await photosOf(env, deps, media, first, written) : { photos: [], whole: false };
+      const photos = async () => (room ? photosOf(env, deps, media, first, written) : { photos: [], whole: false });
       const story = deps.storyFrom(post.caption ?? '') || deps.storyFrom(written);
-      // A whole flyer can show a phone or an account number, and nobody's goes up without a person seeing it.
-      await list(env, deps, post, reading, verdict.do === 'review' ? verdict.reason : whole ? 'flyer' : null, petId, photos, says, story);
+      await list(env, deps, post, reading, verdict.do === 'review' ? verdict.reason : null, petId, photos, says, story);
     } else await ignore(env, post.id, verdict.do === 'ignore' ? verdict.reason : 'other');
     return 'done';
   } catch (err) {
@@ -290,7 +289,9 @@ async function photosOf(env: Env, deps: Deps, media: string[], first: Made | nul
     }),
   );
   const clean = [...found.flatMap((f) => f.plain), ...found.flatMap((f) => f.cut)];
-  return { photos: (clean.length ? clean : found.flatMap((f) => f.whole)).slice(0, PHOTOS_PER_POST), whole: !clean.length };
+  const photos = clean.length ? clean : found.flatMap((f) => f.whole);
+  // A post can repeat a picture.
+  return { photos: [...new Map(photos.map((p) => [p.hash, p])).values()].slice(0, PHOTOS_PER_POST), whole: !clean.length };
 }
 
 const ignore = (env: Env, postId: string, reason: string) =>
@@ -315,7 +316,7 @@ async function finish(env: Env, petId: string, postId: string, how: 'adopted' | 
 }
 
 /** Makes the listing a post leads to: a new animal, or the one the same shelter already has for the same name and species. */
-async function list(env: Env, deps: Deps, post: Claimed, r: Reading, reason: string | null, petId: string, photos: Made[], says: string, story: string) {
+async function list(env: Env, deps: Deps, post: Claimed, r: Reading, doubt: string | null, petId: string, photosOf: () => Promise<{ photos: Made[]; whole: boolean }>, says: string, story: string) {
   const db = env.DB;
   const ctx = await db.prepare('SELECT s.place_id, f.added_by FROM shelters s JOIN shelter_feeds f ON f.shelter_id = s.id WHERE s.id = ?').bind(post.shelter_id).first<{ place_id: string; added_by: string }>();
   if (!ctx) throw new Error('the shelter has no feed');
@@ -342,6 +343,10 @@ async function list(env: Env, deps: Deps, post: Claimed, r: Reading, reason: str
     return;
   }
 
+  // Made only now: an animal that is already listed keeps the photos it has.
+  const { photos, whole } = await photosOf();
+  // A whole flyer can show a phone or an account number, and nobody's goes up without a person seeing it.
+  const reason = doubt ?? (whole ? 'flyer' : null);
   const now = nowIso();
   const keys = photos.map((p) => ({ ...p, key: `feeds/${petId}/${p.hash}.webp`, thumbKey: `feeds/${petId}/${p.hash}-t.webp` }));
   await Promise.all(keys.flatMap((p) => [env.PHOTOS.put(p.key, p.full, { httpMetadata: { contentType: 'image/webp' } }), env.PHOTOS.put(p.thumbKey, p.thumb, { httpMetadata: { contentType: 'image/webp' } })]));

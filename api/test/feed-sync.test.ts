@@ -130,7 +130,7 @@ describe('reading a post', () => {
 
 describe('flyers', () => {
   /** Pictures that differ by their link, so a test can say what is written on each. */
-  const picture = (url: string, focus?: string): Made => ({ full: new TextEncoder().encode(url), thumb: new Uint8Array([1]), width: 1080, height: 1350, hash: crypto.randomUUID().replaceAll('-', ''), focus });
+  const picture = (url: string, focus?: string): Made => ({ full: new TextEncoder().encode(url), thumb: new Uint8Array([1]), width: 1080, height: 1350, hash: url.replaceAll(' ', '-'), focus });
   const flyerDeps = (readings: Record<string, ReturnType<typeof reading>>, written: Record<string, string>, cuts: Record<string, Made[]> = {}) => ({
     ...fakeDeps(readings),
     image: async (_env: unknown, url: string) => picture(url),
@@ -174,6 +174,29 @@ describe('flyers', () => {
     expect(await postRow('y3')).toMatchObject({ state: 'review', reason: 'flyer' });
     expect(await stored(toto.id)).toEqual(['plain']);
     expect(toto.status).toBe('available');
+  });
+
+  it('a picture repeated in the post is shown once', async () => {
+    const s = await unclaimed();
+    await check(s.id, feedOf([post('y7', 'Kiara', 1, ['plain', 'flyer', 'plain'])]));
+    await readWaiting(env, 1, flyerDeps({ Kiara: reading({ name: 'Kiara' }) }, { flyer: '2 años' }, { flyer: [picture('cut'), picture('cut')] }));
+    expect(await postRow('y7')).toMatchObject({ state: 'published' });
+    expect(await stored((await petsOf(s.id))[0].id)).toEqual(['plain', 'cut']);
+  });
+
+  it('an animal posted again keeps its photos, and none are made for nothing', async () => {
+    const s = await unclaimed();
+    await check(s.id, feedOf([post('y8', 'Kiara', 2, ['plain'])]));
+    await readWaiting(env, 1, flyerDeps({ Kiara: reading({ name: 'Kiara' }) }, {}));
+    await check(s.id, feedOf([post('y8', 'Kiara', 2, ['plain']), post('y9', 'Kiara', 1, ['flyer'])]));
+    let cuts = 0;
+    const deps = { ...flyerDeps({ 'Kiara\n\nURGE': reading({ name: 'Kiara' }) }, { flyer: 'URGE' }), cleanPhotos: async () => (cuts++, []) };
+    await readWaiting(env, 1, deps);
+    const [pet, ...others] = await petsOf(s.id);
+    expect(others).toEqual([]);
+    expect(await postRow('y9')).toMatchObject({ state: 'published', pet_id: pet.id });
+    expect(await stored(pet.id)).toEqual(['plain']);
+    expect(cuts).toBe(0);
   });
 
   it('a picture with no words and no caption is ignored without asking what kind of post it is', async () => {
