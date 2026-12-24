@@ -17,7 +17,7 @@ This file is the contract between the API and the web app. If the code and this 
 
 ```
 every 5 minutes, one small step (the free plan gives a run 10 ms of CPU):
-  posts waiting to be read?  → read up to 2: AI reads caption + photo → checks in code → listing, review or ignore
+  a post waiting to be read? → read it: AI reads caption + photo → checks in code → listing, review or ignore
   otherwise                  → check the one feed that has waited longest (at least 6 hours since its last check)
 every morning                → take down imported animals with no news in 90 days
 ```
@@ -28,6 +28,7 @@ every morning                → take down imported animals with no news in 90 d
 - **Tries**: a post that fails to read is tried again after 10 minutes, and a third time a day later; then it is ignored as `unreadable`. A first photo that fails to download counts as a failed try (before the AI is asked), except on the last, which goes on without a photo.
 - **Order**: posts are read oldest first, so "¡Luna fue adoptada!" is never read before the post it ends.
 - **Timeouts**: 10 seconds for the Instagram call and for each photo download.
+- **CPU**: every step goes over the free plan's 10 ms. Measured on staging on 2026-12-24: a check took 10 to 21 ms, reading a post 29 (median; at most 79), and a new listing with three photos as large as Instagram's 63 (at most 92). All 64 reads finished, at more than 100 times the real pace; ordinary pages pass 10 ms too after a quiet spell. But Cloudflare says it stops a Worker that goes over "consistently" (outcome `exceededCpu` in `cf tail`), and then posts would end up as `unreadable`. If that starts, copy one photo per step, or move to the paid plan ($5 a month).
 
 ### From a post to a listing
 
@@ -115,7 +116,7 @@ The answers here that are the same for everyone are cached per catalogue version
   - `claims[]` (waiting for an admin): `{ id, shelter: { id, name, slug, handle }, who: { name, email, phone }, about, createdAt }`
 - `POST /api/admin/feeds` `{ handle, placeId, name?, note? }` creates the unclaimed shelter from the account's own name and bio; `{ handle, shelterId, note? }` adds the account to a shelter that's already here. → 201 `{ feed }`. 400 `invalid_handle`, `invalid_place`; 409 `already_added`, `removed_by_request`; 404 `account_not_found` (not there, private, or not a professional account); 503 `not_configured`, `instagram_unavailable`.
 - `PUT /api/admin/feeds/:shelterId` `{ status?: "active" | "paused", note? }` → `{ feed }`. 409 `removed_by_request` on a removed account.
-- `POST /api/admin/feeds/:shelterId/check` → `{ found, waiting }`: checks it now, then reads up to 2 waiting posts. 409 `not_active` when it's paused or removed.
+- `POST /api/admin/feeds/:shelterId/check` → `{ found, waiting }`: checks it now, then reads one waiting post. 409 `not_active` when it's paused or removed.
 - `POST /api/admin/feeds/:shelterId/remove` → `{ removed: <animals deleted> }`: the shelter's page, its imported animals and their photos go, and the account can't be added again. 409 `claimed` when somebody owns the shelter.
 - `POST /api/admin/posts/:id/publish` → `{ pet: { id, status } }`. 409 `photo_required`.
 - `POST /api/admin/posts/:id/discard` → `{ discarded: true }`: deletes the draft and its photos.

@@ -75,7 +75,7 @@ export async function ask(env: Pick<Env, 'AI'>, caption: string, image: Uint8Arr
       {
         role: 'user',
         content: [
-          ...(image ? [{ type: 'image_url', image_url: { url: `data:image/${image[0] === 0xff ? 'jpeg' : 'webp'};base64,${base64(image)}` } }] : []),
+          ...(image ? [{ type: 'image_url', image_url: { url: `data:image/${image[0] === 0xff ? 'jpeg' : 'webp'};base64,${image.toBase64()}` } }] : []),
           { type: 'text', text: `Caption:\n"""\n${caption}\n"""` },
         ],
       },
@@ -92,12 +92,6 @@ export async function ask(env: Pick<Env, 'AI'>, caption: string, image: Uint8Arr
   const text = out.choices?.[0]?.message?.content ?? '';
   // Some answers come wrapped in a code fence. One that isn't the form throws, and the post is tried again.
   return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as Record<string, unknown>;
-}
-
-function base64(bytes: Uint8Array) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return btoa(s);
 }
 
 /** Lowercase words, without accents or punctuation. */

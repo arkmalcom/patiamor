@@ -9,7 +9,7 @@ import { readSample } from './sample';
 import { FeedError, type FeedPost, type ReadFeed } from './source';
 
 // The feeds' work (docs/aggregator.md, "How it works"). index.ts runs `feedStep` every 5 minutes, and each run does
-// one small thing, because a free-plan run gets 10 ms of CPU and 50 subrequests: read up to two posts that wait, or
+// one small thing, because a free-plan run gets 10 ms of CPU and 50 subrequests: read one post that waits, or
 // else check the feed that has waited longest. Every step claims what it works on before doing it, so a manual
 // check and the cron can overlap, or a step can die halfway, and a post still never makes two animals.
 
@@ -60,7 +60,7 @@ const BACK = `state = CASE WHEN (SELECT status FROM pets WHERE id = feed_posts.p
 export async function feedStep(env: Env, deps: Deps = realDeps): Promise<string> {
   const source = feedSource(env);
   if (!source) return 'off'; // production without a token: nothing is read, and D1 isn't touched
-  if (await readWaiting(env, 2, deps)) return 'read';
+  if (await readWaiting(env, 1, deps)) return 'read';
   const { results } = await env.DB.prepare(
     `SELECT f.shelter_id, f.handle, f.checked_at FROM shelter_feeds f JOIN shelters s ON s.id = f.shelter_id
       WHERE f.status = 'active' AND s.status IN ('unclaimed', 'verified') AND (f.checked_at IS NULL OR f.checked_at < ?)

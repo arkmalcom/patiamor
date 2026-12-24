@@ -147,7 +147,7 @@ feedAdmin.put('/feeds/:shelterId', async (c) => {
   return c.json({ feed: await feedFor(db, id) });
 });
 
-// Checks the account now, then reads up to two of its waiting posts.
+// Checks the account now, then reads one of its waiting posts.
 feedAdmin.post('/feeds/:shelterId/check', async (c) => {
   const id = c.req.param('shelterId');
   const db = c.env.DB;
@@ -162,7 +162,7 @@ feedAdmin.post('/feeds/:shelterId/check', async (c) => {
   } catch (err) {
     return err instanceof FeedError && err.kind === 'not_found' ? c.json({ error: 'account_not_found' }, 404) : c.json({ error: 'instagram_unavailable' }, 503);
   }
-  await readWaiting(c.env, 2, undefined, id);
+  await readWaiting(c.env, 1, undefined, id);
   forgetCatalogVersion();
   const waiting = await db.prepare("SELECT count(*) AS n FROM feed_posts WHERE shelter_id = ? AND state = 'new'").bind(id).first<{ n: number }>();
   return c.json({ found, waiting: waiting?.n ?? 0 });
