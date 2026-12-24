@@ -278,20 +278,20 @@ async function readOne(env: Env, post: Claimed, deps: Deps): Promise<'done' | 's
   }
 }
 
+/** A post can repeat a picture, and the model can find the same photo twice. */
+const once = (photos: Made[]) => photos.filter((p, i) => photos.findIndex((q) => q.hash === p.hash) === i);
+
 /** A listing's photos: the plain ones first, then those cut out of flyers. A whole flyer only when there is nothing else. */
 async function photosOf(env: Env, deps: Deps, media: string[], first: Made | null, written: string): Promise<{ photos: Made[]; whole: boolean }> {
+  const made = await Promise.all(media.map((url, i) => (i ? deps.image(env, url).catch(() => null) : first)));
   const found = await Promise.all(
-    media.map(async (url, i) => {
-      const made = i ? await deps.image(env, url).catch(() => null) : first;
-      if (!made) return { plain: [], cut: [], whole: [] };
-      if (!(i ? await deps.wordsOn(env, made.full) : written)) return { plain: [made], cut: [], whole: [] };
-      return { plain: [], cut: await deps.cleanPhotos(env, made), whole: [made] };
+    once(made.filter((m) => m !== null)).map(async (m) => {
+      if (!(m === first ? written : await deps.wordsOn(env, m.full))) return { plain: [m], cut: [], whole: [] };
+      return { plain: [], cut: await deps.cleanPhotos(env, m), whole: [m] };
     }),
   );
-  const clean = [...found.flatMap((f) => f.plain), ...found.flatMap((f) => f.cut)];
-  const photos = clean.length ? clean : found.flatMap((f) => f.whole);
-  // A post can repeat a picture.
-  return { photos: [...new Map(photos.map((p) => [p.hash, p])).values()].slice(0, PHOTOS_PER_POST), whole: !clean.length };
+  const clean = once([...found.flatMap((f) => f.plain), ...found.flatMap((f) => f.cut)]);
+  return { photos: (clean.length ? clean : found.flatMap((f) => f.whole)).slice(0, PHOTOS_PER_POST), whole: !clean.length };
 }
 
 const ignore = (env: Env, postId: string, reason: string) =>

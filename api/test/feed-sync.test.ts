@@ -176,12 +176,16 @@ describe('flyers', () => {
     expect(toto.status).toBe('available');
   });
 
-  it('a picture repeated in the post is shown once', async () => {
+  it('a picture repeated in the post is read and shown once, and so is a photo the model finds twice', async () => {
     const s = await unclaimed();
-    await check(s.id, feedOf([post('y7', 'Kiara', 1, ['plain', 'flyer', 'plain'])]));
-    await readWaiting(env, 1, flyerDeps({ Kiara: reading({ name: 'Kiara' }) }, { flyer: '2 años' }, { flyer: [picture('cut'), picture('cut')] }));
-    expect(await postRow('y7')).toMatchObject({ state: 'published' });
-    expect(await stored((await petsOf(s.id))[0].id)).toEqual(['plain', 'cut']);
+    await check(s.id, feedOf([post('y7', 'Kiara', 1, ['flyer', 'plain', 'flyer']), post('y10', 'Toto', 2, ['plain', 'plain'])]));
+    let cuts = 0;
+    const deps = { ...flyerDeps({ 'Kiara\n\n2 años': reading({ name: 'Kiara' }), Toto: reading({ name: 'Toto' }) }, { flyer: '2 años' }), cleanPhotos: async () => (cuts++, [picture('cut'), picture('cut')]) };
+    await readWaiting(env, 2, deps);
+    const pets = await petsOf(s.id);
+    expect(await stored(pets.find((p) => p.name === 'Kiara')!.id)).toEqual(['plain', 'cut']);
+    expect(await stored(pets.find((p) => p.name === 'Toto')!.id)).toEqual(['plain']);
+    expect(cuts).toBe(1);
   });
 
   it('an animal posted again keeps its photos, and none are made for nothing', async () => {
