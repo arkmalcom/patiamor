@@ -40,7 +40,7 @@ Many shelters post a design: a photo of the animal with words, badges and sticke
 - **The words.** The model copies what is written on the first picture, line by line, and that text is read after the caption, as if it were part of it: same facts, same checks. So a post with no caption at all can be a listing. A picture with nothing written on it, and no caption, is ignored (`no_caption`).
 - **The photo.** The model says where each photo, animal, face and piece of text is. Code then finds, for each photo in the design, the largest rectangle that shows at least 60% of the face and touches no words. The listing shows plain photos first, then those pieces, each with its focus on the face. A whole flyer is shown only when there is nothing else, which happens when the words are on the animal itself.
 
-Measured on 2026-12-24 with 26 made-up pictures (framed and full-size designs, stories, script lettering, small print, a stamp across the photo, collages, an event poster, a photo of a printed poster, plain photos): every one of 667 words copied, all 26 told apart, and no crop with a word in it (a few kept the corner of a sticker). Three had their words on the animal's face and stayed whole. Real flyers may be harder: look at the first ones.
+Measured on 2026-12-24 with 26 made-up pictures (framed and full-size designs, stories, script lettering, small print, a stamp across the photo, collages, an event poster, a photo of a printed poster, plain photos): every one of 667 words copied, all 26 told apart, and no crop with a word in it (a few kept the corner of a sticker). On staging, a made-up flyer with no caption became a listing with its name, age, size, sex, health and neighbourhood, in one step of 70 ms of CPU. Three had their words on the animal's face and stayed whole. Real flyers may be harder: look at the first ones.
 
 ### From a post to a listing
 
@@ -169,3 +169,5 @@ Meta's Developer Policies (section 6, read 2026-12-24) say not to use the Instag
 ## Not now
 
 Facebook pages (a separate Meta permission), shelters tagging the project's account to add a post, one listing per animal in a litter post.
+
+Stories. The way we read an account (Business Discovery) returns its posts and nothing else: Meta gives an account's stories only to an app that same account has connected, after a review by Meta, and they last 24 hours ([stories](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/stories), [media](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media)). If a shelter announces its animals only there, the way in would be a screenshot uploaded from the portal and read like any flyer.

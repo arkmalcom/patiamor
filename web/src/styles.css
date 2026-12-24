@@ -1345,7 +1345,7 @@ html.sheet-open { overflow: hidden; }
 .profile__body .shelter__card { background: var(--sky-tint); box-shadow: none; }
 .profile__section { display: grid; gap: 10px; }
 .section-title { font-family: var(--font-display); font-weight: 400; font-size: var(--title); line-height: 1.15; }
-.profile__story { font-size: var(--text-lead); line-height: 1.65; max-width: var(--measure); text-wrap: pretty; }
+.profile__story { font-size: var(--text-lead); line-height: 1.65; max-width: var(--measure); text-wrap: pretty; white-space: pre-line; }
 
 .needs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .needs li { display: flex; align-items: baseline; gap: 10px; font-weight: 600; }

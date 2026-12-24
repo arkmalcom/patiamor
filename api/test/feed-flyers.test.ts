@@ -51,12 +51,13 @@ describe('the photos in a flyer', () => {
     }
   });
 
-  it('are one for each photo in the design, inside its frame', () => {
+  it('are one for each photo in the design, well inside its frame', () => {
     const parts = cleanParts(COLLAGE, 1080, 1080);
     expect(parts).toHaveLength(3);
     for (const [i, p] of parts.entries()) {
       const [t, l, b, r] = boxes(COLLAGE, 'photo')[i].map((v) => v * 1.08);
-      expect(p.top >= t && p.left >= l && p.top + p.height <= b && p.left + p.width <= r).toBe(true);
+      expect(Math.min(p.top - t, p.left - l, r - p.left - p.width)).toBeGreaterThan(14);
+      expect(p.top + p.height).toBeLessThan(b);
     }
   });
 

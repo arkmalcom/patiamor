@@ -37,8 +37,9 @@ const share = (a: Box, b: Box) => area([Math.max(a[0], b[0]), Math.max(a[1], b[1
 const around = (boxes: Box[]): Box => [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
 const middle = ([t, l, b, r]: Box) => [(t + b) / 2, (l + r) / 2];
 
-/** The model's boxes are a little tight around words and a little loose around a framed photo. */
+/** The model's boxes are a little tight around words, and can take in the edge of a photo's frame. */
 const GAP = 6;
+const FRAME = 14;
 /** A part has to show this much of the face, and be this many pixels each way. */
 const FACE_SHOWN = 0.6;
 const SMALLEST = 300;
@@ -52,7 +53,7 @@ export function cleanParts(said: string, width: number, height: number): Part[] 
   const photos = all('photo');
 
   return (photos.length ? photos : [[0, 0, 1000, 1000] as Box]).flatMap(([t, l, b, r]) => {
-    const photo: Box = [t > GAP ? t + GAP : 0, l > GAP ? l + GAP : 0, b < 1000 - GAP ? b - GAP : 1000, r < 1000 - GAP ? r - GAP : 1000];
+    const photo: Box = [t > GAP ? t + FRAME : 0, l > GAP ? l + FRAME : 0, b < 1000 - GAP ? b - FRAME : 1000, r < 1000 - GAP ? r - FRAME : 1000];
     const inside = (box: Box) => share(box, photo) > 0.5;
     const animals = all('animal').filter(inside);
     const faces = all('face').filter(inside);
