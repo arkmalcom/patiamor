@@ -45,7 +45,11 @@ const errorText = (err: unknown) => {
 /** Draws the claim panel into `box`. `onApproved` runs once the shelter is theirs (to reload its page). */
 export function renderClaim(box: HTMLElement, shelter: ShelterPage, onApproved: () => void) {
   const e = entryOf(shelter.id);
-  const draw = () => box.isConnected && renderClaim(box, shelter, onApproved);
+  // Whatever arrives late goes to the box on screen now: any store update may have redrawn the page since.
+  const draw = () => {
+    const now = document.querySelector<HTMLElement>(`[data-claim-box="${CSS.escape(shelter.id)}"]`);
+    if (now) renderClaim(now, shelter, onApproved);
+  };
   const handle = validHandle(shelter.instagram) ? shelter.instagram : null;
 
   if (state.signedIn && !e.loaded && !e.loading) {

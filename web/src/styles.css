@@ -2156,6 +2156,7 @@ html[data-route='profile'] .toast-region { bottom: calc(96px + env(safe-area-ins
 .shelter-page__card > * { margin: 0; }
 .shelter-page__about { font-size: var(--text-lead); line-height: 1.6; max-width: var(--measure); text-wrap: pretty; overflow-wrap: anywhere; }
 .shelter-page__note { font-weight: 600; text-wrap: pretty; }
+.shelter-page__note .text-button { margin: -6px -2px; } /* its padding, so it sits like the rest of the text */
 .shelter-page__facts dt { display: flex; align-items: flex-start; gap: 6px; }
 .shelter-page__facts dt .icon { flex: none; margin-top: 3px; }
 .shelter-page .donation { padding: 16px 18px; border-top: 0; }

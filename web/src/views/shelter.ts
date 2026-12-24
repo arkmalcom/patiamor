@@ -41,7 +41,7 @@ function details(s: ShelterPage): Raw {
   ].filter((r) => !!r) as [typeof AtSign, string, Raw | string][];
   return html`
     ${s.description ? html`<p class="shelter-page__about">${s.description}</p>` : ''}
-    ${s.status === 'unclaimed' ? html`<p class="shelter-page__note">${t('shelter.unclaimedNote', { name: s.name })}${s.checkedAt ? ` ${t('shelter.checked', { when: ago(s.checkedAt) })}` : ''}</p>` : ''}
+    ${s.status === 'unclaimed' ? html`<p class="shelter-page__note">${t('shelter.unclaimedNote', { name: s.name })}${s.checkedAt ? ` ${t('shelter.checked', { when: ago(s.checkedAt) })}` : ''} <button class="text-button" type="button" data-to-claim>${t('shelter.claim.title')}</button></p>` : ''}
     ${rows.length ? html`<dl class="portal-facts shelter-page__facts">${rows.map(([glyph, label, value]) => html`<div><dt>${icon(glyph, 15)} ${label}</dt><dd>${value}</dd></div>`)}</dl>` : ''}`;
 }
 
@@ -61,18 +61,21 @@ function page(s: ShelterPage, pets: PetSummary[]): Raw {
       </header>
       <div class="shelter-page__card">${details(s)}</div>
       ${s.donation ? donation(s.name, s.donation) : ''}
-      ${unclaimed || claimApproved(s.id) ? html`<div class="shelter-page__claim" data-claim-box></div>` : ''}
       <section aria-labelledby="shelter-pets">
         <h2 class="section-title" id="shelter-pets">${t('shelter.pets')}</h2>
         ${pets.length
           ? html`<ul class="results">${pets.map((p) => petRow(placePet(p), false))}</ul>`
           : html`<p class="passed__empty">${t(unclaimed ? 'shelter.petsNoneUnclaimed' : 'shelter.petsNone')}</p>`}
       </section>
+      ${unclaimed || claimApproved(s.id) ? html`<div class="shelter-page__claim" data-claim-box="${s.id}"></div>` : ''}
       ${unclaimed
         ? html`<p class="shelter-page__leave">${t('shelter.leave', { name: s.name })} <a href="mailto:${CONTACT_EMAIL}?subject=${subject}">${t('shelter.leaveLink')}</a> ${t('shelter.leaveEnd')}</p>`
         : ''}
     </article>`;
 }
+
+/** The claim box is at the end of the page: the next draw brings it into view (they came back to claim, or just did). */
+let reveal = false;
 
 export function renderShelter(root: HTMLElement, slug: string) {
   const path = `/refugios/${encodeURIComponent(slug)}`;
@@ -109,8 +112,11 @@ export function renderShelter(root: HTMLElement, slug: string) {
   const box = root.querySelector<HTMLElement>('[data-claim-box]');
   if (box) {
     // Back from signing in with Google: the address says they came to claim.
-    if (new URLSearchParams(location.search).has('reclamar')) wantsClaim(shelter.id);
-    renderClaim(box, shelter, () => (forget(slug), draw()));
+    if (new URLSearchParams(location.search).has('reclamar')) (wantsClaim(shelter.id), (reveal = true));
+    renderClaim(box, shelter, () => ((reveal = true), forget(slug), draw()));
+    const show = () => box.scrollIntoView({ block: 'center' });
+    root.querySelector('[data-to-claim]')?.addEventListener('click', () => (show(), box.querySelector('button')?.focus({ preventScroll: true })));
+    if (reveal) (show(), (reveal = false));
   }
   $$<HTMLButtonElement>('[data-open]', root).forEach((b) => b.addEventListener('click', () => navigate(`/mascota/${encodeURIComponent(b.dataset.open!)}`)));
   bindCopyAccounts(root);
