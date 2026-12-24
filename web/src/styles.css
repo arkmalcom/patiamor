@@ -2036,6 +2036,7 @@ html[data-route='profile'] .toast-region { bottom: calc(96px + env(safe-area-ins
 .legal__other--lang { margin-top: 0; padding-top: 0; border-top: 0; }
 .legal-links { font-size: var(--text-s); color: var(--ink-2); margin: 0; }
 .legal-links a { color: inherit; text-decoration: underline; }
+.side .legal-links { margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--rule); }
 
 /* Help cases (owner decision 2026-10-28): the list at /ayudar, each case's page, and the portal's case screens.
    The same sheet of paper as the profile; hibiscus only on "Cómo ayudar", the one action. */
@@ -2049,6 +2050,8 @@ html[data-route='profile'] .toast-region { bottom: calc(96px + env(safe-area-ins
 .help-invite { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 0; font-size: var(--text-s); color: var(--ink-2); text-align: left; max-width: 46ch; }
 .help-invite .icon { flex: none; margin-top: 2px; color: var(--ink); }
 .help-invite a, .help-banner a { font-weight: 800; color: var(--ink); }
+/* On its own line, so the link starts where its sentence does and never breaks in two. */
+.help-invite a { display: block; width: fit-content; padding-block: 3px; }
 .list-view .help-invite, .deck-empty .help-invite { justify-self: center; }
 .help-banner { display: flex; gap: 10px; align-items: flex-start; margin: 0; font-weight: 600; }
 .help-banner .icon { flex: none; margin-top: 1px; }
