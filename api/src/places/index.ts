@@ -58,6 +58,12 @@ export function searchPlaces(query: string, limit = 8): Place[] {
   return scored.slice(0, limit).map(([, i]) => toPlace(i.row));
 }
 
+/** Every place known by this name, counting a town's short one ("Santiago", "Haina"). */
+export function placesNamed(name: string): Place[] {
+  const q = strip(name);
+  return index.filter((i) => i.terms.includes(q) || (i.row[2] === 0 && ` ${i.name} `.includes(` ${q} `))).map((i) => toPlace(i.row));
+}
+
 export function placeById(id: string): Place | null {
   const r = byId.get(id);
   return r ? toPlace(r) : null;

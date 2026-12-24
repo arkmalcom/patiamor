@@ -6,6 +6,7 @@ import { donationFor, MAX_DONATION_ACCOUNTS } from './donations';
 import type { AppContext } from './env';
 import { placeById } from './places';
 import { drPhone } from './requests';
+import { feedOf } from './feeds/shelters';
 
 // The shelter portal (/refugio): register a shelter, follow its verification, keep its public profile
 // up to date. A shelter stays hidden from adopters until an admin verifies it (admin.ts). Members are
@@ -31,12 +32,15 @@ type ReviewRow = { id: string; shelter_id: string; status: string; message: stri
 export const reviewView = (r: ReviewRow) => ({ id: r.id, status: r.status, message: r.message, note: r.decision_note, createdAt: r.created_at, decidedAt: r.decided_at });
 const MAX_REFERENCES = 3;
 
-/** This user's role in the shelter, or null if they aren't a member. */
+/** This user's role in the shelter, or null if they aren't a member. Admins look after unclaimed shelters (feeds/)
+ *  as maintainers: they can tend its animals, never the owner-only settings. */
 export async function roleIn(c: C, shelterId: string): Promise<Role | null> {
   const user = c.get('user');
   if (!user) return null;
   const row = await c.env.DB.prepare('SELECT role FROM shelter_members WHERE shelter_id = ? AND user_id = ?').bind(shelterId, user.id).first<{ role: Role }>();
-  return row?.role ?? null;
+  if (row || !user.is_admin) return row?.role ?? null;
+  const unclaimed = await c.env.DB.prepare("SELECT 1 FROM shelters WHERE id = ? AND status = 'unclaimed'").bind(shelterId).first();
+  return unclaimed ? 'maintainer' : null;
 }
 
 const slugify = (name: string) =>
@@ -47,6 +51,16 @@ const slugify = (name: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 60) || 'refugio';
+
+/** A readable, unique slug for a new shelter: "patitas-de-gazcue", then "patitas-de-gazcue-2", and so on. */
+export async function uniqueSlug(db: D1Database, name: string) {
+  const base = slugify(name);
+  const { results: taken } = await db.prepare("SELECT slug FROM shelters WHERE slug = ? OR slug LIKE ? || '-%'").bind(base, base).all<{ slug: string }>();
+  const used = new Set(taken.map((t) => t.slug));
+  let slug = base;
+  for (let i = 2; used.has(slug); i++) slug = `${base}-${i}`;
+  return slug;
+}
 
 export const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
 const longText = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -322,6 +336,8 @@ portal.get('/shelters/:id', async (c) => {
       kind: s.kind as 'shelter' | 'private',
       role,
       donation: await donationFor(db, id, s.donation_note),
+      // The Instagram account its animals are read from, if there is one (feeds/).
+      feed: await feedOf(db, id),
     },
     application: a
       ? {

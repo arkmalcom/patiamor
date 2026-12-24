@@ -20,7 +20,15 @@ Both exist so a slip can't take down production or lose real shelters' data.
 | `main` | staging | `patiamor-staging` | `patiamor-db-staging` (seeded with sample data) | https://patiamor-staging.patiamor-api.workers.dev |
 | `prod` | production | `patiamor` | `patiamor-db` (real data only) | https://patiamor.com |
 
-A cron trigger (`triggers.crons`, `0 12 * * *`, which is 8:00 in the DR) runs the morning job in each environment: the summaries and "Avísame" alerts in `api/src/digest.ts`, and trimming adopted animals' photos (`trimAdoptedPhotos` in `api/src/lifecycle.ts`, which deletes R2 objects by design, as the approved photo cost plan says). The free plan allows 5 cron triggers per account, and we use one per environment. Test it locally with `cf dev --test-scheduled`, then open `/__scheduled`. On staging, an admin can run it from #/refugio/admin ("Enviar ahora el resumen de la mañana").
+Two cron triggers (`triggers.crons`) run in each environment; `scheduled` in `api/src/index.ts` tells them apart by their pattern:
+- `0 12 * * *` (8:00 in the DR), the morning job: the summaries and "Avísame" alerts in `api/src/digest.ts`, and `trimPhotos` in `api/src/lifecycle.ts`, which deletes R2 objects by design, as the approved photo cost plan says.
+- `*/5 * * * *`, the Instagram reader (`feedStep` in `api/src/feeds/sync.ts`; the contract is `docs/aggregator.md`): one small step per run.
+
+The free plan allows 5 cron triggers per account, so 4 are taken. Test one locally with `cf dev --test-scheduled`, then open `/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*` (`/__scheduled` gives you the app's own page instead, because of the single-page fallback). On staging, an admin can run the morning job from Administración → Herramientas ("Enviar ahora el resumen de la mañana") and a feed check from Administración → Instagram.
+
+The reader uses two bindings, both on free allowances: `AI` (Workers AI, 10,000 neurons a day, about 11 per post) and `IMAGES` (5,000 transformations a month, up to 6 per listing; past that Cloudflare refuses, it never charges). `cf dev` calls the real Workers AI and spends that allowance; the tests don't (`remoteBindings: false`), and their "Binding AI needs to be run remotely" message is expected. Its secrets, `INSTAGRAM_USER_ID` and `INSTAGRAM_TOKEN`, are the owner's to set (ask first). Without them production reads nothing, and local and staging read the made-up accounts in `api/src/feeds/sample.ts`. Its photos are in the same bucket as the rest, under `feeds/<pet id>/`.
+
+A free-plan run gets 10 ms of CPU and 50 subrequests, so scheduled work goes in small steps. And in a Worker `Date.now()` is 0 while a module loads: never compute a date in a top-level constant.
 
 Writes are rate limited by the Workers Rate Limiting binding `WRITE_LIMIT`: 30 per 60 s per account, or per IP when signed out. It works on the free plan, confirmed on staging on 2026-10-13. Namespace ids are `1001` for production and `1002` for staging; they must be unique per account. Counters are kept per machine and sync asynchronously, so it's loose. A staging test let about 330 requests through before limiting, then refused 90–96% of a sustained flood. Treat it as flood protection, not exact accounting. Exact limits live in D1:
 - shelter registrations: 2 per day per account;
@@ -41,7 +49,7 @@ The site's Content-Security-Policy (`web/public/_headers`) allows scripts and fr
 
 Widgets are made in the dashboard (Turnstile → Add widget, mode Managed). Each lists the hostnames it works on. Locally and in tests, use Cloudflare's test keys (site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`); they're in `.dev.vars.example` and `vitest.config.ts`.
 
-The app uses real paths (/mascota/<id>, /lista…), not hash routes. `assets.not_found_handling: single-page-application` serves the app for any path without running the Worker. `run_worker_first` lists `/api/*` and `/mascota/*`: the Worker writes link-preview tags into pet pages (`api/src/share.ts`). Keep other page paths off that list, since each Worker run counts against the free plan's 100,000 requests a day while static assets are free.
+The app uses real paths (/mascota/<id>, /lista…), not hash routes. `assets.not_found_handling: single-page-application` serves the app for any path without running the Worker. `run_worker_first` in `api/wrangler.jsonc` lists the exceptions: the API, `robots.txt`, `sitemap.xml`, and the pages whose link previews the Worker writes (`/mascota/*`, `/caso/*`, `/perdidos/*`, `/refugios/*`; `api/src/share.ts`). Keep other page paths off that list, since each Worker run counts against the free plan's 100,000 requests a day while static assets are free.
 
 The edge rule (PAT-30) is the layer that stops floods before they count against the request quota, and it needs patiamor.com.
 

@@ -169,6 +169,44 @@ function renderReviewAdmin(o: { who: string; shelter: string; adminUrl: string }
   return { subject: `Revisión de suspensión: ${o.shelter}`, text, html };
 }
 
+/** To the admins: someone took over an unclaimed shelter by putting the code in its Instagram, or asks to and needs a person to decide. */
+function renderClaimAdmin(o: { who: string; shelter: string; how: 'code' | 'review'; adminUrl: string }): Message {
+  const lede = o.how === 'code' ? `${o.who} reclamó «${o.shelter}» poniendo el código en su Instagram.` : `${o.who} pide reclamar «${o.shelter}» y no pudo usar el código en Instagram.`;
+  const more =
+    o.how === 'code'
+      ? 'Ya es su dueño en la app: las solicitudes, las donaciones y lo demás se activaron. Si algo no te cuadra, puedes suspender el refugio desde el portal de administración.'
+      : 'Lee lo que escribió, llámalo si hace falta, y decide si el refugio es suyo.';
+  const text = [lede, '', more, '', `Ver: ${o.adminUrl}`].join('\n');
+  const html = shell(`
+      <tr><td style="padding:0 28px 8px;font-size:18px;line-height:1.4;font-weight:bold">${escape(lede)}</td></tr>
+      <tr><td style="padding:8px 28px;font-size:16px;line-height:1.5">${escape(more)}</td></tr>
+      <tr><td style="padding:16px 28px 28px">${button(o.adminUrl, o.how === 'code' ? 'Ver el refugio' : 'Revisar la solicitud')}</td></tr>`);
+  return { subject: o.how === 'code' ? `Reclamaron un refugio: ${o.shelter}` : `Solicitud para reclamar un refugio: ${o.shelter}`, text, html };
+}
+
+/** To the person, when an admin has decided on their claim of an unclaimed shelter. */
+function renderClaimDecision(o: { shelter: string; decision: BulkDecision; note: string | null; portalUrl: string }): Message {
+  const copy = {
+    approved: {
+      subject: `Ya puedes gestionar ${o.shelter} en ${BRAND.name}`,
+      lede: `¡Listo! Revisamos tu solicitud y ${o.shelter} ya es tuyo: puedes cuidar su página, sus animales y sus solicitudes desde el portal.`,
+      cta: 'Ir al portal',
+    },
+    declined: {
+      subject: `Sobre tu solicitud para reclamar ${o.shelter}`,
+      lede: `Revisamos tu solicitud para reclamar ${o.shelter} y por ahora no pudimos aprobarla.`,
+      cta: 'Ir al portal',
+    },
+  }[o.decision];
+  const note = o.note ? (o.decision === 'declined' ? `Motivo: ${o.note}` : o.note) : '';
+  const text = [copy.lede, note, '', `Portal de refugios: ${o.portalUrl}`].filter((l, i) => l || i === 2).join('\n');
+  const html = shell(`
+      <tr><td style="padding:0 28px 8px;font-size:18px;line-height:1.4;font-weight:bold">${escape(copy.lede)}</td></tr>
+      ${note ? `<tr><td style="padding:8px 28px;font-size:16px;line-height:1.5">${escape(note)}</td></tr>` : ''}
+      <tr><td style="padding:16px 28px 28px">${button(o.portalUrl, copy.cta)}</td></tr>`);
+  return { subject: copy.subject, text, html };
+}
+
 /** To the person, when an admin has decided on their request to be a shelter owner. */
 function renderOwnerDecision(o: { decision: BulkDecision; note: string | null; portalUrl: string; kind?: 'shelter' | 'private' }): Message {
   const copy =
@@ -286,7 +324,7 @@ export function isQuotaError(status: number, body: string): boolean {
   }
 }
 
-export type EmailKind = 'signin' | 'request_sent' | 'shelter_decision' | 'digest' | 'available' | 'bulk_admin' | 'bulk_decision' | 'owner_admin' | 'owner_decision' | 'pause_cleared' | 'review_admin' | 'listing_review' | 'request_closed';
+export type EmailKind = 'signin' | 'request_sent' | 'shelter_decision' | 'digest' | 'available' | 'bulk_admin' | 'bulk_decision' | 'owner_admin' | 'owner_decision' | 'pause_cleared' | 'review_admin' | 'listing_review' | 'request_closed' | 'claim_admin' | 'claim_decision';
 
 // One budget for every email (email_log, migration 0007). Sign-in codes may use all of it; everything
 // else stops short, so a busy day of confirmations can never lock people out of signing in.
@@ -365,3 +403,9 @@ export const sendClosedEmail = (env: Env, to: string, o: { notices: ClosedNotice
 
 export const sendAvailableEmail = (env: Env, to: string, o: { pets: { name: string; url: string }[] }) =>
   send(env, 'available', to, renderAvailable(o), `pets=${o.pets.map((p) => p.name).join('|')}`);
+
+export const sendClaimAdminEmail = (env: Env, to: string, o: { who: string; shelter: string; how: 'code' | 'review'; adminUrl: string }) =>
+  send(env, 'claim_admin', to, renderClaimAdmin(o), `who=${o.who} shelter=${o.shelter} how=${o.how}`);
+
+export const sendClaimDecisionEmail = (env: Env, to: string, o: { shelter: string; decision: BulkDecision; note: string | null; portalUrl: string }) =>
+  send(env, 'claim_decision', to, renderClaimDecision(o), `shelter=${o.shelter} decision=${o.decision}`);

@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { forgetCatalogVersion } from '../src/cache';
 import { runDigest } from '../src/digest';
-import { trimAdoptedPhotos } from '../src/lifecycle';
+import { trimPhotos } from '../src/lifecycle';
 import { addPhoto, api, signIn } from './helpers';
 
 // How an animal's time on Patiamor ends (PAT-11): adopted, withdrawn, relisted; what adopters see; and
@@ -161,7 +161,7 @@ describe('photos after an adoption', () => {
     await env.DB.prepare("UPDATE pets SET adopted_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-91 days') WHERE id = ?").bind(pet).run();
     const before = await env.DB.prepare('SELECT r2_key, thumb_key, position FROM pet_photos WHERE pet_id = ? ORDER BY position').bind(pet).all<{ r2_key: string; thumb_key: string; position: number }>();
 
-    const res = await trimAdoptedPhotos(env);
+    const res = await trimPhotos(env);
     expect(res.photos).toBeGreaterThanOrEqual(2);
     const after = await env.DB.prepare('SELECT r2_key FROM pet_photos WHERE pet_id = ?').bind(pet).all<{ r2_key: string }>();
     expect(after.results.map((r) => r.r2_key)).toEqual([before.results[0].r2_key]);

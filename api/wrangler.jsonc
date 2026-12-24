@@ -17,7 +17,7 @@
     "directory": "../web/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/mascota/*", "/caso/*", "/perdidos/*", "/robots.txt", "/sitemap.xml"]
+    "run_worker_first": ["/api/*", "/mascota/*", "/caso/*", "/perdidos/*", "/refugios/*", "/robots.txt", "/sitemap.xml"]
   },
   "d1_databases": [
     { "binding": "DB", "database_name": "patiamor-db", "database_id": "0b6d481c-1d8d-45cd-aa54-6cf14a856c28", "migrations_dir": "migrations" }
@@ -29,8 +29,13 @@
     { "pattern": "patiamor.com", "custom_domain": true },
     { "pattern": "www.patiamor.com", "custom_domain": true }
   ],
+  // Shelters' Instagram posts (feeds/, docs/aggregator.md). AI reads a post's caption and photo (Workers AI, within its
+  // free daily allowance); IMAGES copies the photos to WebP. Without the INSTAGRAM_* secrets production reads nothing.
+  "ai": { "binding": "AI" },
+  "images": { "binding": "IMAGES" },
   // The morning job (digest.ts): shelters' new requests and "Avísame" alerts. 12:00 UTC = 8:00 in the DR.
-  "triggers": { "crons": ["0 12 * * *"] },
+  // The other one is the small step of the Instagram feeds, every 5 minutes (index.ts tells them apart by event.cron).
+  "triggers": { "crons": ["0 12 * * *", "*/5 * * * *"] },
   // Writes per account (or per IP when signed out), per minute: the first guard against floods that would
   // spend the free plan's daily D1 writes (index.ts). Counted per Cloudflare location, roughly.
   "ratelimits": [{ "name": "WRITE_LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
@@ -41,6 +46,8 @@
         { "binding": "DB", "database_name": "patiamor-db-staging", "database_id": "60ec559a-2dbd-4b9e-87bf-de58a0793cb4", "migrations_dir": "migrations" }
       ],
       "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "patiamor-photos-staging" }],
+      "ai": { "binding": "AI" },
+      "images": { "binding": "IMAGES" },
       // APP_ORIGIN: where links in emails sent outside a request (the morning job) point.
       // TURNSTILE_SITE_KEY: the public key of the "patiamor-staging" Turnstile widget (its secret is TURNSTILE_SECRET).
       "vars": {
@@ -50,7 +57,7 @@
         "TURNSTILE_SITE_KEY": "0x4AAAAAAFWI2gObPDXi9PRR"
       },
       // Bindings and triggers are repeated per environment. 12:00 UTC = 8:00 in the Dominican Republic.
-      "triggers": { "crons": ["0 12 * * *"] },
+      "triggers": { "crons": ["0 12 * * *", "*/5 * * * *"] },
       "ratelimits": [{ "name": "WRITE_LIMIT", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } }],
       "routes": [],
       "workers_dev": true

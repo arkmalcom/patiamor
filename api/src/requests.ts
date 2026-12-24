@@ -235,10 +235,12 @@ requests.post('/', async (c) => {
   const db = c.env.DB;
   if (await requestsRestricted(db, user.id)) return c.json({ error: 'restricted' }, 403);
   const pet = await db
-    .prepare(`SELECT d.name, d.status, d.open_requests, d.requests_paused, d.fostered, s.name AS shelter_name, s.kind AS shelter_kind, COALESCE(s.place_id, d.place_id) AS place_id FROM pets d LEFT JOIN shelters s ON s.id = d.shelter_id WHERE d.id = ? AND ${VIEWABLE}`)
+    .prepare(`SELECT d.name, d.status, d.open_requests, d.requests_paused, d.fostered, s.name AS shelter_name, s.kind AS shelter_kind, s.status AS shelter_status, COALESCE(CASE WHEN d.source_url IS NOT NULL THEN d.place_id END, s.place_id, d.place_id) AS place_id FROM pets d LEFT JOIN shelters s ON s.id = d.shelter_id WHERE d.id = ? AND ${VIEWABLE}`)
     .bind(b.petId)
-    .first<{ name: string; status: string; open_requests: number; requests_paused: number; fostered: number; shelter_name: string | null; shelter_kind: string | null; place_id: string }>();
+    .first<{ name: string; status: string; open_requests: number; requests_paused: number; fostered: number; shelter_name: string | null; shelter_kind: string | null; shelter_status: string | null; place_id: string }>();
   if (!pet) return c.json({ error: 'not_found' }, 404);
+  // Nobody at an unclaimed shelter would read it: people write to it on Instagram (feeds/).
+  if (pet.shelter_status === 'unclaimed') return c.json({ error: 'contact_shelter' }, 409);
   // Only shelters take foster homes: a private lister is rehoming their own animal.
   if (kind === 'foster' && (!pet.shelter_name || pet.shelter_kind === 'private')) return c.json({ error: 'foster_unavailable' }, 400);
   // How far, if the app said where they browse from. Far away, they must say whether they can come.

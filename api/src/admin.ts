@@ -14,12 +14,13 @@ import { DEFAULT_FEE_CAP_DOP, MAX_FEE_DOP } from './listings';
 import { endReview, tellOwners } from './moderation';
 import { photoUrl } from './pets';
 import { insertPrivateLister, insertShelter, MAX_OWNED, readApplication } from './portal';
+import { feedAdmin } from './feeds/admin';
 import { OPEN_STATUSES, PAUSED_SQL, requestsRestricted, WITHDRAW_WINDOW_DAYS } from './requests';
 
 // Admin tools: the console's queues (PAT-13, PAT-14) and verifying adopters (PAT-2). Every decision is
 // written to admin_actions.
 
-const STATUSES = ['pending', 'verified', 'rejected', 'suspended'] as const;
+const STATUSES = ['pending', 'verified', 'rejected', 'suspended', 'unclaimed'] as const;
 /** Which decision is allowed from which status. */
 const DECISIONS: Record<string, { to: ShelterDecision; from: readonly string[]; needsReason: boolean }> = {
   verify: { to: 'verified', from: ['pending', 'rejected', 'suspended'], needsReason: false },
@@ -34,20 +35,23 @@ admin.use('*', async (c, next) => {
   if (!c.get('user')?.is_admin) return c.json({ error: 'not_found' }, 404);
   await next();
 });
+admin.route('/', feedAdmin);
 
 // What is waiting for an answer, for the console's front page and the counts on its tabs: one request, not
 // one per queue.
 admin.get('/summary', async (c) => {
   const db = c.env.DB;
-  const [shelters, owners, bulk, paused, reported] = await db.batch<{ n: number }>([
+  const [shelters, owners, bulk, paused, reported, feeds] = await db.batch<{ n: number }>([
     // Shelters to verify, and suspended ones asking for a review: both are answered in the same queue.
     db.prepare("SELECT (SELECT count(*) FROM shelters WHERE status = 'pending') + (SELECT count(*) FROM shelter_reviews WHERE status = 'pending') AS n"),
     db.prepare("SELECT count(*) AS n FROM shelter_owner_requests WHERE status = 'pending'"),
     db.prepare("SELECT count(*) AS n FROM bulk_requests WHERE status = 'pending'"),
     db.prepare(`SELECT count(*) AS n FROM (${PAUSED_SQL})`),
     db.prepare(`SELECT count(*) AS n FROM pets WHERE ${underReview()}`),
+    // Imported animals waiting for a person (feeds/), and claims of unclaimed shelters waiting for an admin.
+    db.prepare("SELECT (SELECT count(*) FROM feed_posts WHERE state = 'review') + (SELECT count(*) FROM shelter_claims WHERE status = 'review') AS n"),
   ]);
-  return c.json({ shelters: shelters.results[0].n, owners: owners.results[0].n, bulk: bulk.results[0].n, paused: paused.results[0].n, reports: reported.results[0].n });
+  return c.json({ shelters: shelters.results[0].n, owners: owners.results[0].n, bulk: bulk.results[0].n, paused: paused.results[0].n, reports: reported.results[0].n, feeds: feeds.results[0].n });
 });
 
 admin.get('/shelters', async (c) => {
@@ -113,6 +117,8 @@ admin.post('/shelters/:id/decision', async (c) => {
   const s = await db.prepare('SELECT name, status FROM shelters WHERE id = ?').bind(id).first<{ name: string; status: string }>();
   if (!s) return c.json({ error: 'not_found' }, 404);
   if (!rule.from.includes(s.status)) return c.json({ error: 'invalid_transition' }, 409);
+  // A shelter that asked to leave (feeds/) isn't verified again from here: its animals are gone and it has no owner.
+  if (rule.to === 'verified' && (await db.prepare("SELECT 1 FROM shelter_feeds WHERE shelter_id = ? AND status = 'removed'").bind(id).first())) return c.json({ error: 'removed_by_request' }, 409);
 
   const now = nowIso();
   await db.batch([

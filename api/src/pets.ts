@@ -5,8 +5,9 @@ import { donationFor } from './donations';
 import type { AppContext } from './env';
 
 // Who may see a pet publicly. One definition, used by search, profiles, siblings and adoption requests:
-// available; from a verified shelter or a private lister; and at least 8 weeks old (anti puppy-mill rule).
-const PUBLIC = `(d.shelter_id IS NULL OR s.status = 'verified')
+// available; from a verified or unclaimed shelter (feeds/) or a private lister; and at least 8 weeks old (anti
+// puppy-mill rule). A suspended shelter's animals, and those of one that asked to be taken off, are never public.
+const PUBLIC = `(d.shelter_id IS NULL OR s.status IN ('verified', 'unclaimed'))
   AND (d.birth_date IS NULL OR d.birth_date <= date('now', '-56 days'))`;
 export const VISIBLE = `d.status = 'available' AND ${PUBLIC}`;
 /** Browsing shows available pets; a profile (and saving) also works for one "en proceso" with a family. */
@@ -36,28 +37,30 @@ const KM_SQL = `6371 * acos(min(1, cos(radians(?1)) * cos(radians(p.lat)) * cos(
 
 export const SUMMARY_COLUMNS = `d.id, d.species, d.name, d.sex, d.birth_date, d.birth_date_estimated, d.size, d.energy,
   d.good_with_kids, d.good_with_dogs, d.good_with_cats, d.vaccinated, d.sterilized, d.dewormed, d.litter_id, d.status,
-  d.open_requests, d.requests_paused, d.fostered,
+  d.open_requests, d.requests_paused, d.fostered, d.source_url,
   p.id AS place_id, p.name AS place_name, p.municipality, p.province, p.lat, p.lng,
-  s.id AS shelter_id, s.name AS shelter_name, s.kind AS shelter_kind,
+  s.id AS shelter_id, s.name AS shelter_name, s.kind AS shelter_kind, s.slug AS shelter_slug, s.status AS shelter_status,
   (SELECT json_object('key', ph.r2_key, 'thumb', ph.thumb_key, 'focus', ph.focus, 'count', (SELECT count(*) FROM pet_photos n WHERE n.pet_id = d.id))
      FROM pet_photos ph WHERE ph.pet_id = d.id ORDER BY ph.position LIMIT 1) AS cover`;
 // One lookup for the cover photo, not one per column: D1 bills every row read, and this runs per pet. The
 // count (at most 5 rows) lets cards show how many photos there are; the photos themselves come with the profile.
 
-// A shelter's animals are at the shelter: its place wins over whatever place the listing carries.
-export const PET_JOINS = `LEFT JOIN shelters s ON s.id = d.shelter_id JOIN places p ON p.id = COALESCE(s.place_id, d.place_id)`;
+// A shelter's animals are at the shelter: its place wins over whatever place the listing carries. Except an animal
+// imported from a post, whose place is where the post says it is (it may be in a foster home).
+export const PET_JOINS = `LEFT JOIN shelters s ON s.id = d.shelter_id JOIN places p ON p.id = COALESCE(CASE WHEN d.source_url IS NOT NULL THEN d.place_id END, s.place_id, d.place_id)`;
 const FROM = `FROM pets d ${PET_JOINS}`;
 
 type Bool = 0 | 1 | null;
 export interface SummaryRow {
-  id: string; species: string; name: string; sex: string; birth_date: string | null; birth_date_estimated: number; size: string; energy: string;
+  id: string; species: string; name: string; sex: string | null; birth_date: string | null; birth_date_estimated: number; size: string | null; energy: string | null;
   good_with_kids: Bool; good_with_dogs: Bool; good_with_cats: Bool; vaccinated: number; sterilized: number; dewormed: number;
   litter_id: string | null; status: string; open_requests: number; requests_paused: number; fostered: number;
   place_id: string; place_name: string; municipality: string; province: string; lat: number; lng: number;
-  shelter_id: string | null; shelter_name: string | null; shelter_kind: string | null; cover: string | null;
+  shelter_id: string | null; shelter_name: string | null; shelter_kind: string | null; shelter_slug: string | null; shelter_status: string | null; source_url: string | null; cover: string | null;
 }
 
 const bool = (v: Bool) => (v === null ? null : v === 1);
+const known = (r: SummaryRow, v: number) => (r.source_url && v !== 1 ? null : v === 1);
 
 export function summary(r: SummaryRow) {
   const cover = r.cover ? (JSON.parse(r.cover) as { key: string; thumb: string | null; focus: string; count: number }) : null;
@@ -71,24 +74,31 @@ export function summary(r: SummaryRow) {
     size: r.size,
     energy: r.energy,
     goodWith: { kids: bool(r.good_with_kids), dogs: bool(r.good_with_dogs), cats: bool(r.good_with_cats) },
-    health: { vaccinated: r.vaccinated === 1, sterilized: r.sterilized === 1, dewormed: r.dewormed === 1 },
+    // An imported animal's 0 means its post doesn't say: unknown, not "no".
+    health: { vaccinated: known(r, r.vaccinated), sterilized: known(r, r.sterilized), dewormed: known(r, r.dewormed) },
     litterId: r.litter_id,
     status: r.status,
     // Whether a new adoption request can be sent, and how gently to warn that there are others.
+    // An unclaimed shelter reads no requests: people write to it on Instagram.
     requests:
-      r.status === 'reserved'
-        ? ('reserved' as const)
-        : r.requests_paused || r.open_requests >= REQUEST_CAP
-          ? ('paused' as const)
-          : r.open_requests >= BUSY_AT
-            ? ('busy' as const)
-            : ('open' as const),
+      r.shelter_status === 'unclaimed'
+        ? ('external' as const)
+        : r.status === 'reserved'
+          ? ('reserved' as const)
+          : r.requests_paused || r.open_requests >= REQUEST_CAP
+            ? ('paused' as const)
+            : r.open_requests >= BUSY_AT
+              ? ('busy' as const)
+              : ('open' as const),
     // Living with a foster home ("En hogar temporal") while it waits for a family; still up for adoption.
     fostered: r.fostered === 1,
     place: { id: r.place_id, name: r.place_name, municipality: r.municipality, province: r.province, lat: r.lat, lng: r.lng },
     // Verified shelters show their name; a private lister (a one-person row in shelters) is "Particular",
     // never a person's name or id.
-    lister: r.shelter_id && r.shelter_kind !== 'private' ? { type: 'shelter' as const, id: r.shelter_id, name: r.shelter_name } : { type: 'private' as const },
+    lister:
+      r.shelter_id && r.shelter_kind !== 'private'
+        ? { type: 'shelter' as const, id: r.shelter_id, slug: r.shelter_slug, name: r.shelter_name, claimed: r.shelter_status !== 'unclaimed' }
+        : { type: 'private' as const },
     // The thumbnail (about 480 px) is for small frames; sample photos have none, so lists fall back to the full one.
     photo: { url: photoUrl(cover?.key ?? null), thumb: photoUrl(cover?.thumb ?? null), focus: cover?.focus ?? '50% 40%', count: cover?.count ?? 0 },
   };
@@ -189,12 +199,12 @@ async function profile(db: D1Database, id: string): Promise<{ body: unknown; sta
       `SELECT ${SUMMARY_COLUMNS},
               d.story, d.needs, d.adoption_fee_dop, d.in_care_since, s.visit_hours, s.description AS shelter_description,
               sp.name AS shelter_place, sp.municipality AS shelter_municipality,
-              s.donation_note
+              s.donation_note, d.source_at, (SELECT handle FROM shelter_feeds WHERE shelter_id = s.id AND status != 'removed') AS shelter_instagram
          ${FROM} LEFT JOIN places sp ON sp.id = s.place_id
         WHERE d.id = ? AND ${VIEWABLE}`,
     )
     .bind(id)
-    .first<SummaryRow & { donation_note: string | null; story: string; needs: string; adoption_fee_dop: number | null; in_care_since: string | null; visit_hours: string | null; shelter_description: string | null; shelter_place: string | null; shelter_municipality: string | null }>();
+    .first<SummaryRow & { donation_note: string | null; source_at: string | null; shelter_instagram: string | null; story: string; needs: string; adoption_fee_dop: number | null; in_care_since: string | null; visit_hours: string | null; shelter_description: string | null; shelter_place: string | null; shelter_municipality: string | null }>();
   if (!row) return gone(db, id);
 
   const base = summary(row);
@@ -203,7 +213,7 @@ async function profile(db: D1Database, id: string): Promise<{ body: unknown; sta
     row.litter_id
       ? db.prepare(`SELECT ${SUMMARY_COLUMNS} ${FROM} WHERE d.litter_id = ? AND d.id != ? AND ${VIEWABLE} ORDER BY d.name`).bind(row.litter_id, id).all<SummaryRow>()
       : Promise.resolve({ results: [] as SummaryRow[] }),
-    base.lister.type === 'shelter' ? donationFor(db, row.shelter_id!, row.donation_note) : Promise.resolve(null),
+    base.lister.type === 'shelter' && base.lister.claimed ? donationFor(db, row.shelter_id!, row.donation_note) : Promise.resolve(null),
     // The shelter's open help case for this same animal, if it has one (cases.ts).
     base.lister.type === 'shelter'
       ? db.prepare(`SELECT k.id, k.need FROM cases k JOIN shelters s ON s.id = k.shelter_id WHERE k.pet_id = ? AND ${CASE_VISIBLE} ORDER BY k.active_at DESC LIMIT 1`).bind(id).first<{ id: string; need: string }>()
@@ -218,9 +228,11 @@ async function profile(db: D1Database, id: string): Promise<{ body: unknown; sta
         inCareSince: row.in_care_since,
         adoptionFeeDop: row.shelter_id && row.shelter_kind !== 'private' ? row.adoption_fee_dop : null,
         photos: photos.map((p) => ({ url: photoUrl(p.r2_key), focus: p.focus })),
+        // The post an imported animal came from: always credited.
+        source: row.source_url ? { url: row.source_url, postedAt: row.source_at } : null,
         lister:
           base.lister.type === 'shelter'
-            ? { ...base.lister, description: row.shelter_description, place: row.shelter_place, municipality: row.shelter_municipality, visitHours: row.visit_hours, donation }
+            ? { ...base.lister, description: row.shelter_description, place: row.shelter_place, municipality: row.shelter_municipality, visitHours: row.visit_hours, donation, instagram: row.shelter_instagram }
             : base.lister,
         siblings: siblings.map(summary),
         helpCase: helpCase ? { id: helpCase.id, need: helpCase.need } : null,

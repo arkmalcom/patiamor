@@ -213,3 +213,40 @@ INSERT OR IGNORE INTO lost_found (id, shelter_id, kind, species, name, sex, desc
 INSERT OR IGNORE INTO lost_found_photos (id, post_id, r2_key, position, focus) VALUES
   ('seed-lost-photo-chispa', 'seed-lost-chispa', 'static:/perros/chispa.jpg', 0, '50% 40%'),
   ('seed-found-photo-guayaba', 'seed-found-guayaba', 'static:/gatos/guayaba.jpg', 0, '50% 40%');
+
+-- Animals from shelters' Instagram posts (migration 0028, docs/aggregator.md): two unclaimed shelters made from the
+-- made-up accounts of src/feeds/sample.ts, with four imported animals. The post ids are the sample feed's, so a later
+-- read finds them and doesn't list them twice. The feeds have never been checked: the first check reads the rest.
+INSERT OR IGNORE INTO users (id, email, name, is_admin) VALUES ('seed-feed-admin', 'admin.instagram@ejemplo.do', 'Equipo de ejemplo', 0);
+INSERT OR IGNORE INTO shelters (id, slug, name, description, place_id, website, status) VALUES
+  ('seed-huellas-sol', 'huellas-del-sol-ejemplo', 'Huellas del Sol (ejemplo)', 'Rescate de perritos en el Gran Santo Domingo 🐾 Cuenta de ejemplo: no existe.', 'los-mina-sur-santo-domingo', 'https://huellas-sol.ejemplo.do', 'unclaimed'),
+  ('seed-patas-nube', 'patas-de-nube-ejemplo', 'Patas de Nube (ejemplo)', 'Gatos y perros sin hogar en Santiago 🐱🐕 Cuenta de ejemplo: no existe.', 'los-jardines-santiago', NULL, 'unclaimed');
+INSERT OR IGNORE INTO shelter_feeds (shelter_id, handle, note, added_by) VALUES
+  ('seed-huellas-sol', 'huellas.sol.ejemplo', 'Cuenta de ejemplo.', 'seed-feed-admin'),
+  ('seed-patas-nube', 'patas.nube.ejemplo', 'Cuenta de ejemplo.', 'seed-feed-admin');
+INSERT OR IGNORE INTO pets (id, species, listed_by, shelter_id, place_id, name, sex, birth_date, birth_date_estimated, size, energy, good_with_kids, good_with_dogs, good_with_cats,
+  vaccinated, sterilized, dewormed, story, needs, status, published_at, source_url, source_at, updated_at) VALUES
+  ('seed-imp-luna', 'perro', 'seed-feed-admin', 'seed-huellas-sol', 'gazcue-distrito-nacional', 'Luna', 'hembra', date('now', '-2 years'), 1, 'mediano', NULL, 1, 1, NULL, 1, 0, 1,
+   '¡Luna busca hogar! Tiene 2 años, es hembra, mediana, vacunada y desparasitada. Muy cariñosa con los niños y se lleva bien con otros perros. Está en Gazcue.', '[]', 'available',
+   strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days'), 'https://www.instagram.com/p/EJEMPLO-sol-1/', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days')),
+  ('seed-imp-cachorros', 'perro', 'seed-feed-admin', 'seed-huellas-sol', 'los-mina-sur-santo-domingo', '5 cachorros', NULL, date('now', '-3 months'), 1, NULL, NULL, NULL, NULL, NULL, 0, 0, 1,
+   'Camada en adopción. 5 cachorritos de 3 meses, rescatados de un patio en Los Mina. Desparasitados, la primera vacuna puesta. Se entregan con compromiso de esterilizar.', '[]', 'available',
+   strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-8 days'), 'https://www.instagram.com/p/EJEMPLO-sol-2/', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-8 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-8 days')),
+  ('seed-imp-tamarindo', 'gato', 'seed-feed-admin', 'seed-patas-nube', 'los-jardines-santiago', 'Tamarindo', 'macho', date('now', '-1 year'), 1, NULL, 'tranquila', NULL, 1, NULL, 1, 1, 0,
+   'Conozcan a Tamarindo, gato macho de 1 año, tranquilo, esterilizado y con sus vacunas al día. Le encanta el sol de la tarde. Se lleva bien con perros.', '[]', 'available',
+   strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 days'), 'https://www.instagram.com/p/EJEMPLO-nube-1/', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 days')),
+  ('seed-imp-cafe', 'gato', 'seed-feed-admin', 'seed-patas-nube', 'los-jardines-santiago', 'Café', 'hembra', date('now', '-3 years'), 1, 'pequeno', 'tranquila', NULL, 0, 1, 1, 1, 0,
+   'Café busca hogar. Gata de 3 años, pequeña y tranquila. Esterilizada y vacunada. Se lleva bien con otros gatos, pero no con perros.', '[]', 'available',
+   strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days'), 'https://www.instagram.com/p/EJEMPLO-nube-4/', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days'));
+-- Each key may be used once, so a photo another sample animal already has carries a query.
+INSERT OR IGNORE INTO pet_photos (id, pet_id, r2_key, position, focus) VALUES
+  ('seed-photo-imp-luna', 'seed-imp-luna', 'static:/perros/morena.jpg?feed', 0, '50% 30%'),
+  ('seed-photo-imp-luna-2', 'seed-imp-luna', 'static:/perros/canela.jpg?feed', 1, '50% 40%'),
+  ('seed-photo-imp-cachorros', 'seed-imp-cachorros', 'static:/perros/chispa.jpg?feed', 0, '50% 35%'),
+  ('seed-photo-imp-tamarindo', 'seed-imp-tamarindo', 'static:/gatos/tamarindo.jpg?feed', 0, '55% 50%'),
+  ('seed-photo-imp-cafe', 'seed-imp-cafe', 'static:/gatos/cafe.jpg?feed', 0, '45% 45%');
+INSERT OR IGNORE INTO feed_posts (id, shelter_id, url, posted_at, caption_hash, state, pet_id, read_at) VALUES
+  ('sample-sol-1', 'seed-huellas-sol', 'https://www.instagram.com/p/EJEMPLO-sol-1/', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days'), '86f23da7d2ca8077972e1efeb2a56102', 'published', 'seed-imp-luna', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days')),
+  ('sample-sol-2', 'seed-huellas-sol', 'https://www.instagram.com/p/EJEMPLO-sol-2/', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-8 days'), '35df1c8c5872aa61cdf03fd1bcf66cc6', 'published', 'seed-imp-cachorros', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-8 days')),
+  ('sample-nube-1', 'seed-patas-nube', 'https://www.instagram.com/p/EJEMPLO-nube-1/', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 days'), '08043509abb491599832fe21116074e9', 'published', 'seed-imp-tamarindo', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 days')),
+  ('sample-nube-4', 'seed-patas-nube', 'https://www.instagram.com/p/EJEMPLO-nube-4/', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days'), '9abc7765ecb0a6acfe73071a898de2ea', 'published', 'seed-imp-cafe', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days'));

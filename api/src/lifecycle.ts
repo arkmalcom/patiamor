@@ -21,13 +21,14 @@ const AUTO = { adopted: 'adoptado', withdrawn: 'retirado', returned: 'devuelto' 
 export const TRIM_AFTER_DAYS = 90;
 /** Photos removed per morning run: a bounded amount of work, and well under R2's 1,000 keys per delete. */
 const TRIM_BATCH = 200;
+const IMPORTED_TRIM_DAYS = 30;
 
-type PetRow = { id: string; status: string; shelter_id: string; shelter_status: string; birth_date: string; story: string; adopted_request_id: string | null };
+type PetRow = { id: string; status: string; shelter_id: string; shelter_status: string; birth_date: string | null; story: string; adopted_request_id: string | null; source_url: string | null };
 
 /** The animal, if this person is a member of its shelter and the shelter can take changes. */
 async function petForChange(c: C): Promise<PetRow | Response> {
   const pet = await c.env.DB.prepare(
-    `SELECT d.id, d.status, d.shelter_id, s.status AS shelter_status, d.birth_date, d.story, d.adopted_request_id
+    `SELECT d.id, d.status, d.shelter_id, s.status AS shelter_status, d.birth_date, d.story, d.adopted_request_id, d.source_url
        FROM pets d JOIN shelters s ON s.id = d.shelter_id WHERE d.id = ?`,
   )
     .bind(c.req.param('id'))
@@ -98,7 +99,7 @@ lifecycle.post('/pets/:id/relist', async (c) => {
   if (pet.status !== 'adopted' && pet.status !== 'withdrawn') return c.json({ error: 'invalid_transition' }, 409);
   const db = c.env.DB;
   const photos = await db.prepare('SELECT count(*) AS n FROM pet_photos WHERE pet_id = ?').bind(pet.id).first<{ n: number }>();
-  const problem = publishProblem(pet.shelter_status, { birthDate: pet.birth_date, story: pet.story }, photos?.n ?? 0);
+  const problem = publishProblem(pet.shelter_status, { birthDate: pet.birth_date, story: pet.story }, photos?.n ?? 0, !!pet.source_url);
   if (problem) return c.json({ error: problem }, 409);
   const now = nowIso();
   await db.batch([
@@ -200,15 +201,18 @@ lifecycle.post('/shelters/:id/pets/bulk', async (c) => {
 });
 
 /** Part of the morning job: 90 days after an adoption, every photo but the main one leaves R2. The
- *  main one stays for the shelter's records and the "¡Ya encontró hogar!" page. Sample photos that
- *  ship with the app ("static:" keys) aren't in R2 and are left alone. */
-export async function trimAdoptedPhotos(env: Env): Promise<{ photos: number }> {
+ *  main one stays for the shelter's records and the "¡Ya encontró hogar!" page. An animal imported from
+ *  Instagram (feeds/) that has been withdrawn for 30 days loses all of them: they were copies of someone
+ *  else's posts, and nothing needs them. Sample photos that ship with the app ("static:" keys) aren't in R2
+ *  and are left alone. */
+export async function trimPhotos(env: Env): Promise<{ photos: number }> {
   const db = env.DB;
   const { results } = await db
     .prepare(
       `SELECT ph.id, ph.r2_key, ph.thumb_key FROM pet_photos ph JOIN pets d ON d.id = ph.pet_id
-        WHERE d.status = 'adopted' AND d.adopted_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${TRIM_AFTER_DAYS} days')
-          AND ph.position > (SELECT min(position) FROM pet_photos WHERE pet_id = d.id)
+        WHERE ((d.status = 'adopted' AND d.adopted_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${TRIM_AFTER_DAYS} days')
+                AND ph.position > (SELECT min(position) FROM pet_photos WHERE pet_id = d.id))
+            OR (d.status = 'withdrawn' AND d.source_url IS NOT NULL AND d.withdrawn_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${IMPORTED_TRIM_DAYS} days')))
           AND ph.r2_key NOT LIKE 'static:%'
         LIMIT ${TRIM_BATCH}`,
     )
@@ -217,6 +221,6 @@ export async function trimAdoptedPhotos(env: Env): Promise<{ photos: number }> {
   // The rows go first: a failed R2 delete leaves unused objects (logged), never a profile pointing at a missing photo.
   await db.prepare('DELETE FROM pet_photos WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(results.map((r) => r.id))).run();
   const keys = results.flatMap((r) => [r.r2_key, ...(r.thumb_key ? [r.thumb_key] : [])]);
-  await env.PHOTOS.delete(keys).catch((err) => console.error('trimming adopted photos: R2 delete failed', keys.length, err));
+  await env.PHOTOS.delete(keys).catch((err) => console.error('trimming photos: R2 delete failed', keys.length, err));
   return { photos: results.length };
 }

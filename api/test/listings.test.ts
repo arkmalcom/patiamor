@@ -64,6 +64,17 @@ describe('creating a listing', () => {
     expect((await create(s.id, c, listing({ adoptionFeeDop: 12.5 }))).json.error).toBe('invalid_fee');
   });
 
+  it('needs sex, size and energy in a hand-made listing, on create and on edit: null is only for imported animals', async () => {
+    const s = await shelter();
+    const c = s.owner.cookie;
+    for (const [field, error] of [['sex', 'invalid_sex'], ['size', 'invalid_size'], ['energy', 'invalid_energy']] as const) {
+      expect((await create(s.id, c, listing({ [field]: null }))).json.error).toBe(error);
+      const id = (await create(s.id, c, listing())).json.pet.id;
+      const res = await save(id, c, listing({ [field]: null }));
+      expect([res.status, res.json.error]).toEqual([400, error]);
+    }
+  });
+
   it('saves a draft adopters can’t see, with the shelter’s place', async () => {
     const s = await shelter();
     const res = await create(s.id, s.owner.cookie, listing());

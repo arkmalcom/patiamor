@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import type { AppContext } from './env';
 import { cachedCase } from './cases';
 import { cachedPost } from './lostfound';
+import { cachedShelter } from './feeds/shelters';
 import { cachedProfile } from './pets';
 import { indexable } from './seo';
 import { BRAND } from '../../web/src/brand';
@@ -92,6 +93,23 @@ function postCard(body: { post?: Post; error?: string }): About | null {
     return { title, description: [`${she ? 'Perdida' : 'Perdido'} en ${where}`, when, `Si lo ves, avisa a ${l.shelter.name}`].filter(Boolean).join(' · '), photo: l.photo };
   }
   return { title: `${kind} ${she ? 'encontrada' : 'encontrado'} en ${l.place.name}`, description: [where, when, `¿Es tuyo? Pregunta a ${l.shelter.name}`].filter(Boolean).join(' · '), photo: l.photo };
+}
+
+type ShelterPage = { shelter?: { name: string; instagram: string | null }; pets?: { photo: Photo }[]; error?: string };
+
+/** A shelter's page: its name, how many animals it has, and where to find it on Instagram. */
+function shelterCard(body: ShelterPage): About | null {
+  const s = body.shelter;
+  if (!s) return null;
+  const n = body.pets?.length ?? 0;
+  const bits = [n === 1 ? '1 animal en adopción' : n ? `${n} animales en adopción` : null, s.instagram ? `@${s.instagram} en Instagram` : null];
+  return { title: s.name, description: bits.filter(Boolean).join(' · ') || `Un refugio en ${BRAND.name}.`, photo: body.pets?.[0]?.photo ?? { url: null, thumb: null } };
+}
+
+export async function shelterPage(c: C) {
+  const slug = c.req.param('slug') ?? '';
+  const found = await cachedShelter(c, slug).catch(() => ({}) as ShelterPage);
+  return preview(c, `/refugios/${encodeURIComponent(slug)}`, shelterCard(found), found.error === 'not_found');
 }
 
 export async function petPage(c: C) {

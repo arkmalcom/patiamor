@@ -1,0 +1,187 @@
+import { env } from 'cloudflare:workers';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { forgetCatalogVersion } from '../src/cache';
+import { unclaimed } from './feed-helpers';
+import { api, signIn } from './helpers';
+
+// Claiming an unclaimed shelter (docs/aggregator.md): put a code in the Instagram bio, or ask an admin. The made-up
+// feed stands in for Instagram: huellas.sol.ejemplo always shows the code in its bio, patas.nube.ejemplo never.
+
+const start = (cookie: string, shelterId: string) => api('/api/claims', { method: 'POST', cookie, body: { shelterId } });
+const check = (cookie: string, id: string) => api(`/api/claims/${id}/check`, { method: 'POST', cookie, body: {} });
+const review = (cookie: string, id: string, body: Record<string, unknown> = {}) =>
+  api(`/api/claims/${id}/review`, { method: 'POST', cookie, body: { phone: '809-555-1234', about: 'Somos las voluntarias de este grupo y cuidamos a los animales cada día.', consent: true, ...body } });
+beforeEach(() => forgetCatalogVersion());
+
+describe('claiming with a code', () => {
+  it('approves when the code is in the bio: the person owns the shelter, which is verified and has no application', async () => {
+    const s = await unclaimed({ handle: 'huellas.sol.ejemplo' });
+    const me = await signIn();
+    const made = await start(me.cookie, s.id);
+    expect(made.status).toBe(201);
+    expect(made.json.claim).toMatchObject({ shelterId: s.id, status: 'open', code: expect.stringMatching(/^PA-[A-HJKMNP-Z2-9]{5}$/) });
+    expect((await start(me.cookie, s.id)).json.claim.id).toBe(made.json.claim.id); // the open one again
+    expect((await api(`/api/claims?shelter=${s.id}`, { cookie: me.cookie })).json.claim.id).toBe(made.json.claim.id);
+    expect((await api(`/api/shelters/${s.id}`)).json.shelter.status).toBe('unclaimed'); // and now there's a cached copy
+
+    const done = await check(me.cookie, made.json.claim.id);
+    expect(done.json).toMatchObject({ approved: true, claim: { status: 'approved' } });
+    expect(await env.DB.prepare('SELECT status, verified_at IS NOT NULL AS v FROM shelters WHERE id = ?').bind(s.id).first()).toEqual({ status: 'verified', v: 1 });
+    expect(await env.DB.prepare("SELECT role FROM shelter_members WHERE shelter_id = ? AND user_id = ?").bind(s.id, me.id).first()).toEqual({ role: 'owner' });
+    expect((await env.DB.prepare('SELECT shelter_owner_at FROM users WHERE id = ?').bind(me.id).first<{ shelter_owner_at: string }>())!.shelter_owner_at).not.toBeNull();
+    // The portal works without any application on file, and the owner can now do what only owners do.
+    const portal = (await api(`/api/portal/shelters/${s.id}`, { cookie: me.cookie })).json;
+    expect(portal.shelter).toMatchObject({ status: 'verified', role: 'owner' });
+    expect(portal.application).toBeNull();
+    expect((await api(`/api/portal/shelters/${s.id}/feed`, { method: 'PUT', cookie: me.cookie, body: { active: false } })).json.feed.status).toBe('paused');
+    expect((await api(`/api/shelters/${s.id}`)).json.shelter.status).toBe('verified');
+    expect((await check(me.cookie, made.json.claim.id)).json.approved).toBe(true); // asking again changes nothing
+    expect((await start((await signIn()).cookie, s.id)).json).toEqual({ error: 'already_claimed' });
+  });
+
+  it('says not yet when the code is not in the bio, and counts the check', async () => {
+    const s = await unclaimed({ handle: 'patas.nube.ejemplo' });
+    const me = await signIn();
+    const id = (await start(me.cookie, s.id)).json.claim.id;
+    const r = await check(me.cookie, id);
+    expect(r.json).toMatchObject({ approved: false, claim: { status: 'open' } });
+    expect((await env.DB.prepare('SELECT status FROM shelters WHERE id = ?').bind(s.id).first<{ status: string }>())!.status).toBe('unclaimed');
+  });
+
+  it('allows ten checks a day and then 429', async () => {
+    const s = await unclaimed({ handle: 'patas.nube.ejemplo' });
+    const me = await signIn();
+    const id = (await start(me.cookie, s.id)).json.claim.id;
+    for (let i = 0; i < 10; i++) expect((await check(me.cookie, id)).status).toBe(200);
+    expect((await check(me.cookie, id)).json).toEqual({ error: 'too_many_checks' });
+  });
+
+  it('a code is good for seven days: after that, checking says it expired and asking again gives a new one', async () => {
+    const s = await unclaimed({ handle: 'huellas.sol.ejemplo' });
+    const me = await signIn();
+    const first = (await start(me.cookie, s.id)).json.claim;
+    await env.DB.prepare('UPDATE shelter_claims SET created_at = ? WHERE id = ?').bind(new Date(Date.now() - 8 * 86_400_000).toISOString(), first.id).run();
+    expect((await check(me.cookie, first.id)).json).toEqual({ error: 'claim_expired' });
+    const again = await start(me.cookie, s.id);
+    expect(again.json.claim.code).not.toBe(first.code);
+    expect((await check(me.cookie, again.json.claim.id)).json.approved).toBe(true);
+  });
+
+  it('three claims in 90 days is the limit', async () => {
+    const me = await signIn();
+    for (let i = 0; i < 3; i++) expect((await start(me.cookie, (await unclaimed()).id)).status).toBe(201);
+    expect((await start(me.cookie, (await unclaimed()).id)).json).toEqual({ error: 'too_many_claims' });
+  });
+
+  it('is for signed-in people, for shelters that exist, and one person cannot use another\'s claim', async () => {
+    const s = await unclaimed();
+    expect((await api('/api/claims', { method: 'POST', body: { shelterId: s.id } })).status).toBe(401);
+    const me = await signIn();
+    expect((await start(me.cookie, 'no-existe')).status).toBe(404);
+    expect((await api('/api/claims', { cookie: me.cookie })).status).toBe(400);
+    const id = (await start(me.cookie, s.id)).json.claim.id;
+    const other = await signIn();
+    expect((await check(other.cookie, id)).status).toBe(404);
+    expect((await review(other.cookie, id)).status).toBe(404);
+    expect((await api(`/api/claims?shelter=${s.id}`, { cookie: other.cookie })).json).toEqual({ claim: null });
+  });
+
+  it('counts claims still waiting towards the shelters a person may own', async () => {
+    const me = await signIn();
+    for (let i = 0; i < 2; i++) {
+      const owned = await unclaimed({ status: 'verified' });
+      await env.DB.prepare("INSERT INTO shelter_members (shelter_id, user_id, role) VALUES (?, ?, 'owner')").bind(owned.id, me.id).run();
+    }
+    expect((await start(me.cookie, (await unclaimed()).id)).status).toBe(201); // two owned and one waiting make three
+    expect((await start(me.cookie, (await unclaimed()).id)).json).toEqual({ error: 'too_many_shelters' });
+  });
+
+  it('allows 100 bio checks a day to everybody together, answered like the personal limit', async () => {
+    const s = await unclaimed({ handle: 'patas.nube.ejemplo' });
+    const me = await signIn();
+    const id = (await start(me.cookie, s.id)).json.claim.id;
+    const other = await unclaimed();
+    const stranger = await signIn();
+    const spent = crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO shelter_claims (id, shelter_id, user_id, code, checks, checks_day) VALUES (?, ?, ?, 'PA-XXXXX', 100, ?)").bind(spent, other.id, stranger.id, new Date().toISOString().slice(0, 10)).run();
+    try {
+      expect((await check(me.cookie, id)).json).toEqual({ error: 'too_many_checks' });
+    } finally {
+      await env.DB.prepare('DELETE FROM shelter_claims WHERE id = ?').bind(spent).run();
+    }
+    expect((await check(me.cookie, id)).status).toBe(200);
+  });
+
+  it('a verified shelter cannot be claimed', async () => {
+    const v = await unclaimed({ status: 'verified' });
+    expect((await start((await signIn()).cookie, v.id)).json).toEqual({ error: 'already_claimed' });
+  });
+
+  it('whoever proves it first gets it, and the other claims on that shelter are declined', async () => {
+    const s = await unclaimed({ handle: 'huellas.sol.ejemplo' });
+    const a = await signIn();
+    const b = await signIn();
+    const claimA = (await start(a.cookie, s.id)).json.claim.id;
+    const claimB = (await start(b.cookie, s.id)).json.claim.id;
+    expect((await check(a.cookie, claimA)).json.approved).toBe(true);
+    expect((await check(b.cookie, claimB)).json).toEqual({ error: 'invalid_transition' });
+    expect((await api(`/api/claims?shelter=${s.id}`, { cookie: b.cookie })).json.claim.status).toBe('declined');
+  });
+});
+
+describe('claiming by asking an admin', () => {
+  it('checks what the person sent, then waits for an admin', async () => {
+    const s = await unclaimed({ handle: 'patas.nube.ejemplo' });
+    const me = await signIn();
+    const id = (await start(me.cookie, s.id)).json.claim.id;
+    expect((await review(me.cookie, id, { phone: '123' })).json).toEqual({ error: 'invalid_phone' });
+    expect((await review(me.cookie, id, { about: 'Corto' })).json).toEqual({ error: 'about_too_short' });
+    expect((await review(me.cookie, id, { consent: false })).json).toEqual({ error: 'consent_required' });
+    expect((await review(me.cookie, id)).json.claim.status).toBe('review');
+    expect((await review(me.cookie, id)).json).toEqual({ error: 'invalid_transition' });
+    expect((await check(me.cookie, id)).json).toEqual({ error: 'invalid_transition' });
+  });
+
+  it('shows the admin who asks and why, and approving gives the shelter to that person', async () => {
+    const s = await unclaimed({ handle: 'patas.nube.ejemplo' });
+    const me = await signIn({ name: 'Marisol' });
+    const id = (await start(me.cookie, s.id)).json.claim.id;
+    await review(me.cookie, id);
+    const admin = await signIn({ admin: true });
+    const waiting = (await api('/api/admin/feeds', { cookie: admin.cookie })).json.claims.find((c: { id: string }) => c.id === id);
+    expect(waiting).toMatchObject({ shelter: { id: s.id, handle: s.handle }, who: { name: 'Marisol', email: me.email, phone: expect.any(String) }, about: expect.stringContaining('voluntarias') });
+    expect((await api(`/api/admin/claims/${id}`, { method: 'POST', cookie: admin.cookie, body: { action: 'dance' } })).json).toEqual({ error: 'invalid_action' });
+    const done = await api(`/api/admin/claims/${id}`, { method: 'POST', cookie: admin.cookie, body: { action: 'approve' } });
+    expect(done.json.claim.status).toBe('approved');
+    expect(await env.DB.prepare('SELECT status FROM shelters WHERE id = ?').bind(s.id).first()).toEqual({ status: 'verified' });
+    expect(await env.DB.prepare('SELECT role FROM shelter_members WHERE shelter_id = ? AND user_id = ?').bind(s.id, me.id).first()).toEqual({ role: 'owner' });
+    expect(await env.DB.prepare("SELECT 1 FROM email_log WHERE kind = 'claim_decision'").first()).not.toBeNull();
+    expect(await env.DB.prepare("SELECT 1 FROM admin_actions WHERE subject_id = ? AND action LIKE 'claim.%'").bind(id).first()).not.toBeNull();
+    expect((await api(`/api/admin/claims/${id}`, { method: 'POST', cookie: admin.cookie, body: { action: 'approve' } })).json).toEqual({ error: 'invalid_transition' });
+  });
+
+  it('declining needs a reason, leaves the shelter unclaimed, and the person may try again', async () => {
+    const s = await unclaimed({ handle: 'patas.nube.ejemplo' });
+    const me = await signIn();
+    const id = (await start(me.cookie, s.id)).json.claim.id;
+    await review(me.cookie, id);
+    const admin = await signIn({ admin: true });
+    const decide = (body: Record<string, unknown>) => api(`/api/admin/claims/${id}`, { method: 'POST', cookie: admin.cookie, body });
+    expect((await decide({ action: 'decline' })).json).toEqual({ error: 'reason_required' });
+    const r = await decide({ action: 'decline', note: 'No pudimos confirmar que son del grupo.' });
+    expect(r.json.claim).toMatchObject({ status: 'declined', note: 'No pudimos confirmar que son del grupo.' });
+    expect((await env.DB.prepare('SELECT status FROM shelters WHERE id = ?').bind(s.id).first<{ status: string }>())!.status).toBe('unclaimed');
+    expect((await start(me.cookie, s.id)).status).toBe(201);
+    expect((await api(`/api/admin/claims/${id}`, { method: 'POST', body: { action: 'approve' } })).status).toBe(404);
+  });
+
+  it('approving after somebody else got there first fails cleanly', async () => {
+    const s = await unclaimed({ handle: 'patas.nube.ejemplo' });
+    const me = await signIn();
+    const id = (await start(me.cookie, s.id)).json.claim.id;
+    await review(me.cookie, id);
+    await env.DB.prepare("UPDATE shelters SET status = 'verified' WHERE id = ?").bind(s.id).run();
+    const admin = await signIn({ admin: true });
+    expect((await api(`/api/admin/claims/${id}`, { method: 'POST', cookie: admin.cookie, body: { action: 'approve' } })).json).toEqual({ error: 'already_claimed' });
+  });
+});
