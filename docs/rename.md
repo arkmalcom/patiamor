@@ -29,12 +29,14 @@ Patiamor's name and public contact address live in one file, so a rename is most
   - the privacy and terms links;
   - domain verification in Search Console.
 - **Rate-limit rule (PAT-30):** it belongs to a zone, so create it again on the new one.
+- **Instagram and Meta:** the project's Instagram professional account (and its Facebook page) carry the name and a bio, and the Meta app that reads shelters' posts has a name and links to the privacy policy and terms. Rename them to match; the token and `INSTAGRAM_USER_ID` stay. Nothing in the code needs to change for them.
 
 ## 3. Kept on purpose
 
 These say "patiamor" but nobody using the app sees them. Renaming them costs more than it's worth:
 
 - **The session cookie** `__Host-patiamor_session`. Renaming it signs everyone out.
+- **The claim code prefix** `PA-` (`api/src/feeds/claims.ts`): the code a shelter puts in its Instagram bio to claim a page. It is the product's initials; shelters see it only for a moment, so it can stay after a rename.
 - **Browser storage keys** (`patiamor`, `patiamor-session`, `patiamor-pending-request`). Renaming them forgets people's filters and drafts.
 - **Cloudflare resource names:** the Worker (`patiamor`, `patiamor-staging`), the databases (`patiamor-db`, `patiamor-db-staging`) and the photo buckets. Renaming a Worker changes its `workers.dev` address. For staging, that also means a new Turnstile hostname and new staging URLs in `.github/workflows/deploy-staging.yml`. Databases and buckets can't be renamed; they'd have to be copied.
 - **Code comments, `PRODUCT.md`, the skills, ticket keys (`PAT-…`) and the repository name.**

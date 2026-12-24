@@ -1,6 +1,6 @@
 # Política de privacidad de Patiamor
 
-**Última actualización:** 16 de octubre de 2026
+**Última actualización:** 24 de diciembre de 2026
 
 Patiamor es una plataforma gratuita para encontrar perros y gatos en adopción en la República Dominicana. Une a personas que quieren adoptar con refugios y rescatistas. Esta política explica qué datos tuyos guardamos, para qué, con quién los compartimos y qué puedes pedirnos. La escribimos en lenguaje sencillo a propósito.
 
@@ -13,6 +13,7 @@ Patiamor (patiamor.com) es responsable del tratamiento de los datos personales q
 - **No vendemos tus datos ni mostramos anuncios.** No usamos herramientas de publicidad ni de seguimiento.
 - **Un refugio solo ve tus datos de contacto cuando tú le envías una solicitud** para uno de sus animales, y solo mientras esa solicitud está abierta.
 - **No guardamos tu ubicación exacta.** Si nos dejas usarla, el teléfono envía un punto redondeado a cerca de 1 km, y lo convertimos en un sector o barrio.
+- **Muchos animales salen de lo que los refugios ya publican en Instagram.** Si un refugio no está registrado aquí, no recibimos tu solicitud: le escribes tú por Instagram.
 
 ## Qué datos guardamos y para qué
 
@@ -30,6 +31,8 @@ Patiamor (patiamor.com) es responsable del tratamiento de los datos personales q
 
 **Tus preferencias en el teléfono.** Tus filtros, la distancia, tu zona y los animales que ya viste se guardan en tu propio navegador, no en nuestros servidores. Puedes borrarlos limpiando los datos del sitio en tu navegador.
 
+**Si reclamas la página de un refugio.** Entras con tu cuenta y te damos un código (PA- y cinco letras o números) que vale 7 días. Lo pones un momento en la biografía de Instagram del refugio y nosotros leemos esa biografía pública para ver si está. No te pedimos la contraseña de Instagram ni entramos a su cuenta. Si no puedes cambiar la biografía, nos dejas tu teléfono y unas palabras sobre tu relación con el refugio, y aceptas que las usemos para confirmar que lo representas. Solo las ve el equipo de Patiamor, que recibe un correo con tu nombre (o tu correo, si no nos diste un nombre) y el refugio cada vez que alguien reclama una página. Guardamos también cómo terminó el reclamo y, si no lo aprobamos, el motivo que te escribimos.
+
 **Errores.** Cuando algo falla en Patiamor, enviamos un informe del error a Sentry para poder arreglarlo. Antes de enviarlo le quitamos las cookies, el contenido de los formularios, las direcciones IP y cualquier dato de tu cuenta.
 
 ## Con quién compartimos tus datos
@@ -37,10 +40,11 @@ Patiamor (patiamor.com) es responsable del tratamiento de los datos personales q
 - **El refugio o el particular al que le envías una solicitud.** Un particular es una persona que no es un refugio y que el equipo de Patiamor conoció y aprobó para publicar; las familias lo ven como «Particular» y su zona, nunca su nombre, pero a ti te verá con tus datos igual que un refugio, y lo sabes antes de enviar. Ve tu nombre, tus respuestas, lo que contaste de tu hogar y, mientras la solicitud está abierta, tu correo, tu teléfono y cómo prefieres que te contacten. Lo aceptas en el formulario antes de enviar cada solicitud. Cuando la solicitud se cierra, deja de ver tu correo y tu teléfono, pero conserva tus respuestas y el motivo del cierre. Te contacta por sus propios medios (WhatsApp, llamada o correo). Lo que hablen fuera de Patiamor queda entre ustedes.
 - **Los refugios con los que te pongamos en contacto,** si nos enviaste una solicitud especial para adoptar a más de tres animales y aceptaste compartir tu teléfono con ellos.
 - **Los servicios que hacen funcionar Patiamor,** que tratan los datos solo para darnos ese servicio:
-  - Cloudflare: servidores, base de datos, fotos y la comprobación contra programas automáticos.
+  - Cloudflare: servidores, base de datos, fotos, la comprobación contra programas automáticos y el modelo de inteligencia artificial que lee las publicaciones de Instagram.
   - Resend: el envío de correos.
   - Google: solo si eliges entrar con Google.
   - Sentry: los informes de errores, sin datos personales.
+  - Instagram (Meta): le pedimos las publicaciones públicas de los refugios. No le enviamos datos de quienes usan Patiamor.
 
   Estas empresas pueden tener servidores fuera de la República Dominicana, por ejemplo en los Estados Unidos.
 - **Las autoridades,** solo si la ley nos obliga.
@@ -49,12 +53,35 @@ No compartimos tus datos con nadie más, y nunca los vendemos.
 
 ## Los datos de los refugios y de sus animales
 
-Las fichas de los animales (fotos, historia, salud, compatibilidad, zona) son públicas: para eso existen. De un refugio mostramos su nombre y su zona. Las fotos que suben los refugios se limpian antes de guardarse: les quitamos los datos ocultos del archivo, como la ubicación GPS. Noventa días después de que un animal se adopta, borramos todas sus fotos menos la principal.
+Las fichas de los animales (fotos, historia, salud, compatibilidad, zona) son públicas: para eso existen. De un refugio mostramos su nombre y su zona; de uno que no se ha registrado, también el usuario de Instagram, la biografía y el sitio web de su cuenta. Las fotos que suben los refugios se limpian antes de guardarse: les quitamos los datos ocultos del archivo, como la ubicación GPS. Noventa días después de que un animal se adopta, borramos todas sus fotos menos la principal.
+
+## Lo que leemos de Instagram
+
+Muchos refugios y rescatistas ya publican a sus animales en Instagram y no quieren publicar dos veces. Por eso el equipo de Patiamor elige cuentas públicas de refugios y rescatistas, y Patiamor lee sus publicaciones para mostrar los animales que ofrecen en adopción. De cada refugio creamos una página, marcada como «sin reclamar» hasta que alguien que lo maneja la reclame.
+
+- **Qué leemos y de dónde.** Las publicaciones públicas (fotos, texto, enlace y fecha) y el nombre, el usuario, la biografía y el sitio web de cada cuenta que el equipo elige. Se lo pedimos a Instagram por su API oficial, desde la cuenta del proyecto. No entramos a ninguna cuenta ni copiamos sus páginas con programas. Revisamos cada cuenta varias veces al día.
+- **Qué copiamos de un anuncio de adopción.** Hasta tres fotos (las convertimos y les quitamos los datos ocultos, como la ubicación), las palabras del refugio sobre el animal (cortadas a 700 letras, sin etiquetas, enlaces, correos ni frases con usuarios, teléfonos, cuentas de banco o dinero), el enlace y la fecha de la publicación, y lo que el texto dice del animal, como su edad o si está vacunado. Lo que el texto no dice queda como «sin confirmar»: no lo inventamos. Todo esto ya es público en Instagram.
+- **Qué guardamos del resto de publicaciones** (ventas, ayudas, animales perdidos, eventos, animales que murieron o ya se adoptaron): solo el enlace, la fecha, una huella del texto (un código con el que no se puede reconstruir) y el motivo por el que no son una adopción. El texto y los enlaces de las fotos se borran cuando se lee la publicación o, si la tiene que revisar una persona, cuando esa persona decide. Una publicación que dice que un animal ya se adoptó o murió solo sirve para quitarlo de la lista.
+- **Quién lee el texto.** Un modelo de inteligencia artificial que corre en Cloudflare, nuestro proveedor, lee el texto y la primera foto de cada publicación para saber si es una adopción y qué dice del animal. Después, nuestro programa comprueba que lo que dijo esté de verdad en el texto. Si la publicación es clara, el animal se muestra sin que una persona la revise; si hay dudas, una persona del equipo de Patiamor la revisa antes de mostrarlo, y entonces ve el texto de la publicación.
+- **Puede estar desactualizado o mal.** Un animal puede aparecer cuando ya no está o con un dato mal leído. Cada animal muestra la fecha de la publicación, y cada refugio la fecha en que la revisamos. Si algo está mal, usa «Reportar esta publicación» en su ficha o escríbenos a **hola@patiamor.com**, y lo corregimos o lo quitamos.
+- **Siempre damos el crédito.** Cada animal muestra el nombre del refugio y un enlace a la publicación original.
+- **Instagram y Meta no son socios de Patiamor ni nos respaldan.** Lo que haces dentro de Instagram, como escribirle a un refugio, se rige por sus propias políticas.
+
+## Si tu refugio no quiere estar en Patiamor
+
+Esta parte es para quien maneja un refugio o rescate que aparece aquí por lo que publica en Instagram.
+
+- **Qué mostramos.** Su nombre, su zona, su usuario de Instagram, su biografía, su sitio web y sus animales. Mientras la página esté sin reclamar, no muestra teléfono ni cuentas para donaciones, y no recibe solicitudes: quien quiere adoptar le escribe por Instagram, con un mensaje que le damos ya escrito. Ese mensaje se copia en el teléfono de la persona; nosotros no lo recibimos.
+- **Cómo salir.** Escribe a **hola@patiamor.com** y la quitamos: se borran sus animales con todas sus fotos y todo lo que guardamos de sus publicaciones, la página deja de verse y su cuenta no se vuelve a leer nunca. Para eso guardamos, sin mostrarlos, el nombre de la página y el usuario de Instagram, y un registro interno de que lo pidió.
+- **Si ya la reclamaste.** Puedes parar la lectura de tu Instagram cuando quieras desde el portal; lo ya publicado se queda. Si quieres que además quitemos lo publicado, escríbenos.
 
 ## Cuánto tiempo guardamos tus datos
 
 - **Tu cuenta y tus solicitudes:** mientras tengas cuenta en Patiamor, o hasta que nos pidas borrarlas. Tú ves las solicitudes terminadas en «Mi lista» durante 30 días, y el refugio las ve en su bandeja durante 90 días. Después dejan de mostrarse, pero quedan en nuestro registro mientras exista tu cuenta.
 - **Las sesiones:** 90 días sin usar Patiamor.
+- **Los reclamos de una página de refugio** (tu teléfono, lo que contaste y la decisión): mientras exista tu cuenta o hasta que nos pidas borrarlos. El código vale 7 días.
+- **Los animales que vienen de Instagram:** dejan de mostrarse cuando pasan 90 días sin noticias (la fecha de la publicación o de una edición) o cuando vemos que la publicación ya no está en Instagram, lo que suele tardar menos de un día. Treinta días después de dejar de mostrarse borramos todas sus fotos. Si se adopta, vale lo de arriba: a los 90 días borramos todas menos la principal.
+- **El enlace, la fecha y la huella de las publicaciones que leímos:** mientras exista la página del refugio.
 - **Los códigos para entrar:** caducan a los 15 minutos.
 - **Las decisiones del equipo de Patiamor** (verificaciones, pausas, aprobaciones): se guardan en un registro interno mientras exista la cuenta afectada.
 

@@ -1,12 +1,12 @@
 # Términos de uso de Patiamor
 
-**Última actualización:** 16 de octubre de 2026
+**Última actualización:** 24 de diciembre de 2026
 
 Estos términos explican las reglas para usar Patiamor (patiamor.com). Al crear una cuenta o usar Patiamor, los aceptas. Si no estás de acuerdo, no uses Patiamor. Sobre cómo tratamos tus datos, lee la [Política de privacidad](./privacidad.md).
 
 ## Qué es Patiamor, y qué no es
 
-Patiamor es una plataforma gratuita que ayuda a que perros y gatos que buscan familia en la República Dominicana encuentren a quienes quieren adoptarlos. Los refugios y rescatistas publican a sus animales, y las personas interesadas les envían solicitudes.
+Patiamor es una plataforma gratuita que ayuda a que perros y gatos que buscan familia en la República Dominicana encuentren a quienes quieren adoptarlos. Los refugios y rescatistas publican a sus animales, o Patiamor muestra los que ya publican en Instagram, y las personas interesadas les envían solicitudes o les escriben por Instagram.
 
 **Patiamor no es dueño de los animales y no hace las adopciones.** Cada adopción la acuerdan el refugio y la familia. El refugio decide a quién entrega cada animal, y con qué condiciones. Patiamor no garantiza la salud, el carácter ni la información de ningún animal, ni que una solicitud termine en adopción.
 
@@ -25,9 +25,20 @@ Patiamor es una plataforma gratuita que ayuda a que perros y gatos que buscan fa
 - Retirar una solicitud es posible, pero debería ser algo raro. Si retiras tres en 90 días, no podrás enviar solicitudes nuevas hasta que hablemos contigo.
 - La marca «Verificado por Patiamor» la da el equipo de Patiamor cuando conoce a una persona o habló con ella. No es un derecho ni garantiza nada, y podemos quitarla.
 
+## Animales que vienen de Instagram
+
+Muchos refugios no quieren publicar dos veces. Por eso Patiamor lee las publicaciones públicas de las cuentas de Instagram que el equipo elige, y muestra los animales que ofrecen en adopción.
+
+- Cada animal muestra el nombre del refugio y un enlace a la publicación original. Una página «sin reclamar» no está verificada, y Patiamor no habla en nombre del refugio.
+- Para adoptar uno de esos animales no hay solicitud en Patiamor: le escribes al refugio por Instagram, y te damos un mensaje ya escrito. Lo que hablen allí queda entre ustedes y lo rige Instagram. Patiamor no garantiza que el refugio responda.
+- La información sale del texto y de las fotos de la publicación, leídos por un programa. Puede estar desactualizada o mal, y la salud de un animal que la publicación no menciona queda «sin confirmar». Confirma todo con el refugio antes de decidir. Si ves un error, usa «Reportar esta publicación» o escríbenos, y lo corregimos o lo quitamos.
+- Las fotos y los textos siguen siendo del refugio. Si prefiere no estar en Patiamor, nos escribe y quitamos su página con sus animales y sus fotos.
+- Instagram y Meta no son socios de Patiamor ni nos respaldan.
+- Si manejas ese refugio, puedes **reclamar su página** con un código en la biografía de su Instagram, o dejándonos tus datos para que una persona del equipo lo revise. Al reclamarla afirmas que de verdad lo manejas. Si lo aprobamos, pasas a ser quien lo maneja, y desde ahí valen las reglas de abajo para quien publica. Podemos negar un reclamo que no podamos confirmar.
+
 ## Si publicas animales (refugios, rescatistas y particulares)
 
-Para publicar, tu refugio tiene que ser aprobado y verificado por el equipo de Patiamor. Si no eres un refugio sino una persona que busca familia para sus animales (por ejemplo, una camada), puedes pedir publicar como **particular**: el equipo te conoce y aprueba a ti, no a cada publicación. Las familias te ven como «Particular» y tu zona, sin tu nombre, y tú ves los datos de contacto de quien te envía una solicitud mientras esté abierta. Un particular no puede pedir ninguna cuota ni dinero, y puede tener hasta 10 animales publicados a la vez. Al publicar, te comprometes a:
+Para publicar a mano, tu refugio tiene que ser aprobado y verificado por el equipo de Patiamor, o haber reclamado su página. Si no eres un refugio sino una persona que busca familia para sus animales (por ejemplo, una camada), puedes pedir publicar como **particular**: el equipo te conoce y aprueba a ti, no a cada publicación. Las familias te ven como «Particular» y tu zona, sin tu nombre, y tú ves los datos de contacto de quien te envía una solicitud mientras esté abierta. Un particular no puede pedir ninguna cuota ni dinero, y puede tener hasta 10 animales publicados a la vez. Al publicar, te comprometes a:
 
 - **No vender animales.** Patiamor es solo para adopciones. No se permiten la venta, la cría con fines comerciales, los «depósitos» para reservar ni el intercambio por dinero o bienes. Una cuota de adopción es aceptable solo para los refugios, y solo si cubre gastos reales del animal (vacunas, esterilización, cuidados) y se indica en su ficha. La cuota puede ser de **hasta RD$2,000**. Si un refugio necesita cobrar más (por ejemplo, por una cirugía que pagó), debe hablarlo antes con el equipo de Patiamor, que puede subir el límite para ese refugio.
 - Publicar solo animales que están bajo tu cuidado, de al menos 8 semanas de edad.
@@ -44,6 +55,7 @@ Al subir fotos y textos, nos das permiso para mostrarlos en Patiamor y en los en
 - Acosar, insultar o amenazar a nadie, ni dentro ni fuera de Patiamor, por algo que empezó aquí.
 - Usar Patiamor para vender animales o cualquier otra cosa, o para pedir dinero con engaños.
 - Usar los datos de otras personas para algo que no sea la adopción.
+- Reclamar la página de un refugio que no manejas, o decir que lo representas sin ser así.
 - Intentar entrar en cuentas ajenas, saturar el servicio o copiar datos de forma automática.
 
 ## Moderación y suspensión
@@ -59,6 +71,7 @@ Hacemos lo posible para que Patiamor funcione bien y para verificar a los refugi
 En la medida que lo permita la ley, no respondemos por:
 - los acuerdos entre refugios y adoptantes;
 - el estado de los animales;
+- lo que digan las publicaciones de Instagram de las que salen los animales, ni que sigan al día;
 - la conducta de las personas que se conocen a través de Patiamor;
 - las interrupciones del servicio.
 
