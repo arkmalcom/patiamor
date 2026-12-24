@@ -99,7 +99,7 @@ New errors are codes in `{ "error": "…" }`, as everywhere else. `Place` and `P
 
 ### Public
 
-The answers here that are the same for everyone are cached per catalogue version. Whatever changes a page (a claim approved, an account added, checked or removed, a draft published) moves the version on, so the server answers right at once; a browser may keep its own copy for up to a minute.
+The answers here that are the same for everyone are cached per catalogue version. Whatever changes a page (a claim approved, an account added, stopped or removed, a draft published) moves the version on, so the server answers right at once; a browser may keep its own copy for up to a minute. A check that only moves `checkedAt` doesn't, so that date can be ten minutes behind.
 
 - `GET /api/shelters` → `{ shelters: [{ id, slug, name, status, instagram, place, checkedAt, animals }] }`: verified and unclaimed shelters, most animals first. Never private listers. `checkedAt`, here and below, is when its posts were last read: null when they aren't, or when the last check failed.
 - `GET /api/shelters/:slug` → `{ shelter: { id, slug, name, status, instagram, description, place, website, visitHours, phone, donation, checkedAt }, pets: PetSummary[] }`. `visitHours`, `phone` and `donation` are null while unclaimed. 404 `not_found`.
