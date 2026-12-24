@@ -91,6 +91,7 @@ Card-by-card browsing of real local dogs and cats within the distance the adopte
 ## Brand Commitments
 
 - Name: **Patiamor** ("pata" + "amor", paw + love), chosen by the owner on 2026-10-12. Domain target: patiamor.com, registered via Cloudflare (Cloudflare does not sell .do).
+- Logo: a caramel street dog with a cayena behind its ear (2026-12-24), replacing a heart-shaped paw another registered business uses too. Not yet confirmed by the owner; no trademark search done.
 - Tone: playful yet professional. Warm and local, never cutesy enough to undermine trust in the shelters or the seriousness of adopting.
 
 ## Evidence on Hand

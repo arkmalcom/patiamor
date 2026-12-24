@@ -199,7 +199,7 @@ html[data-route='deck'] #app { height: 100dvh; overflow: hidden; }
   position: relative;
   display: inline-flex; align-items: flex-start; gap: 6px;
 }
-.wordmark__paw { flex: none; align-self: center; width: 0.95em; height: 1em; fill: var(--hibiscus); }
+.wordmark__mark { flex: none; align-self: center; width: 1.43em; height: 1.3em; margin-block: -0.15em; }
 .wordmark__demo {
   font-family: var(--font-ui);
   font-size: 0.58rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
@@ -224,11 +224,11 @@ html[data-route='deck'] #app { height: 100dvh; overflow: hidden; }
 }
 @media (max-width: 389px) {
   .wordmark { gap: 4px; }
-  .wordmark__paw { width: 0.8em; height: 0.85em; }
+  .wordmark__mark { width: 1.21em; height: 1.1em; margin-block: -0.05em; }
 }
 /* The smallest phones have no room for the chip's pin, nor (320 px) for the mark, beside "Todo RD" and the filter button. */
 @media (max-width: 374px) { .radius-chip > .icon { display: none; } }
-@media (max-width: 359px) { .wordmark__paw { display: none; } }
+@media (max-width: 359px) { .wordmark__mark { display: none; } }
 
 .topnav { display: none; }
 
