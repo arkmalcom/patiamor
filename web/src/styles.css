@@ -749,7 +749,8 @@ html[data-route='deck'] .view { min-height: 0; }
 /* An animal that passed the filters only because a fact is unknown: the same "unsure" paint as the request form. */
 .deck__flag { background: var(--mango-tint); color: var(--ink); font-weight: 700; }
 
-.deck--empty { grid-template-rows: auto 1fr; place-items: center; text-align: center; }
+/* The deck never scrolls, but its message can be taller than a small phone. */
+.deck--empty { grid-template-rows: auto 1fr; place-items: center; text-align: center; overflow-y: auto; }
 .deck--empty .species { justify-self: stretch; text-align: left; }
 .deck-empty { display: grid; justify-items: center; gap: 14px; max-width: 34ch; }
 .empty-frame { position: relative; width: 150px; height: 186px; filter: drop-shadow(0 14px 14px rgba(29, 35, 64, 0.25)); }
@@ -1892,7 +1893,7 @@ html[data-route='profile'] .toast-region { bottom: calc(96px + env(safe-area-ins
     overscroll-behavior: contain;
   }
   html[data-route='deck'] .side--filters { grid-column: 1; margin-left: 28px; }
-  html[data-route='deck'] .side--list { grid-column: 3; margin-right: 28px; align-self: start; }
+  html[data-route='deck'] .side--list { grid-column: 3; margin-right: 28px; align-self: start; max-height: calc(100% - 28px); } /* less its margins, so it scrolls on short windows */
   html[data-route='deck'] .filters-button { display: none; }
 
   .deck { max-width: 500px; padding: 6px 36px 18px; grid-template-rows: auto auto minmax(0, 1fr) auto; }
@@ -2003,7 +2004,7 @@ html[data-route='profile'] .toast-region { bottom: calc(96px + env(safe-area-ins
   .deck__stack { grid-area: stack; margin: 4px 0; }
   .deck__actions { grid-area: actions; grid-template-columns: 1fr; align-content: center; gap: 10px; }
   .deck__position { grid-area: position; display: block; }
-  .deck--empty { grid-template-areas: none; grid-template-columns: 1fr; }
+  .deck--empty { grid-template-areas: none; grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2051,8 +2052,11 @@ html[data-route='profile'] .toast-region { bottom: calc(96px + env(safe-area-ins
 .help-invite .icon { flex: none; margin-top: 2px; color: var(--ink); }
 .help-invite a, .help-banner a { font-weight: 800; color: var(--ink); }
 /* On its own line, so the link starts where its sentence does and never breaks in two. */
-.help-invite a { display: block; width: fit-content; padding-block: 3px; }
+.help-invite a { position: relative; display: block; width: fit-content; padding-block: 3px; }
+.help-invite a::after { content: ''; position: absolute; inset: -9px -4px; }
 .list-view .help-invite, .deck-empty .help-invite { justify-self: center; }
+/* On paper: it lies over the drawn street. */
+.deck-empty .help-invite { padding: 12px 16px; border-radius: var(--r-m); background: var(--paper); }
 .help-banner { display: flex; gap: 10px; align-items: flex-start; margin: 0; font-weight: 600; }
 .help-banner .icon { flex: none; margin-top: 1px; }
 
