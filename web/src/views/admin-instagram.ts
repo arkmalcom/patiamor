@@ -173,6 +173,9 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
   }
   const { problem, feeds, review, claims } = data;
   const again = (to: string | null = null) => void renderAdminFeeds(root, to);
+  // What someone is writing outlives the redraw: a check takes several seconds. A form already sent (it's disabled) starts over.
+  const writing = $$<HTMLFormElement>('form', root).filter((f) => !f.querySelector(':disabled'));
+  const active = document.activeElement as HTMLElement | null;
   mount(
     root,
     html`
@@ -306,16 +309,23 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
     if (!validHandle(handle)) return fail('invalid_handle');
     if (!picked.place) return fail('invalid_place');
     const body: FeedAdd = { handle, placeId: picked.place.id, ...(text('name') && { name: text('name') }), ...(text('note') && { note: text('note') }) };
-    const send = $<HTMLButtonElement>('[data-send]', form);
-    send.disabled = true;
+    const fields = $<HTMLFieldSetElement>('fieldset', form);
+    fields.disabled = true;
     try {
       const feed = await api.adminAddFeed(body);
       toast(t('feeds.add.done', { name: feed.name }));
       again('feeds-accounts');
     } catch (err) {
-      send.disabled = false;
+      fields.disabled = false;
       fail(err instanceof ApiError ? err.code : 'network');
     }
+  });
+
+  const key = (f: HTMLFormElement) => f.id || f.dataset.claimDecide;
+  $$<HTMLFormElement>('form', root).forEach((f) => {
+    const was = writing.find((w) => key(w) === key(f));
+    if (was) f.replaceWith(was);
+    if (was?.contains(active)) active!.focus({ preventScroll: true });
   });
 }
 

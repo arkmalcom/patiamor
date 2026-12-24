@@ -285,8 +285,13 @@ function render(route = parse(here())) {
       return renderAccount(view);
     case 'legal':
       return renderLegal(view, route.doc);
-    case 'portal':
-      return renderPortal(view, route);
+    case 'portal': {
+      // Its own box, so an answer that arrives after they've left isn't drawn over the next page.
+      const page = document.createElement('div');
+      page.style.display = 'contents';
+      view.replaceChildren(page);
+      return renderPortal(page, route);
+    }
   }
 }
 
