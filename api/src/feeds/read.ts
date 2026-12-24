@@ -107,7 +107,7 @@ const HIS = /\b(mach\w*|perrito\w?|gati[tc]os?|cachorr(?:it)?os?|abuelito|viejit
 /** Being adopted takes a listing down, so the caption must say it in so many words. */
 const FOUND_HOME = /adopta(?:d|r?on)|adopted|\b(?:en|a) (?:casa|casita|hogar|familia)\b|(?:nuev[oa]|su|un) (?:hogar|casa|casita|familia)|(?:tiene|encontro|consiguio) (?:ya )?(?:hogar|casa|casita|familia)|(?:new|forever) home/;
 /** "¡Apareció Toby! Ya está en su casa": a lost animal back with its own family, not an adopted one. */
-const CAME_BACK = /\b(?:aparecio(?! (?:una|la|su) familia)|aparecieron|reencontr\w+|reunited)\b/;
+const CAME_BACK = /\b(?:aparecio(?! (?:quien|(?:una?|la|el|su) (?:familia|hogar|casa)))|aparecieron|reencontr\w+|reunited)\b/;
 /** Someone is ahead, but it hasn't gone home yet: neither adopted nor a sure adoption. */
 const SPOKEN_FOR = /\ben proceso de adop|\b(?:reservad|apartad|pre ?adoptad)[oa]s?\b|\b(?:tiene|tienen) (?:quien|adoptante)\b|\bon hold\b|adoption pending/;
 /** "¿De quién es esta gatica?": somebody's pet may be waiting for them, so a person decides, whatever the model says. */

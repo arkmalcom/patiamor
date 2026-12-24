@@ -91,6 +91,8 @@ describe('lost and found', () => {
     expect(kind('¡APARECIÓ TOBY! 🎉 Ya está en su casa con su familia.')).toBe('lost_found');
     expect(kind('Toby se reencontró con su familia ❤️')).toBe('lost_found');
     expect(kind('¡Apareció una familia para Luna! Hoy duerme en su nueva casa.')).toBe('adopted');
+    expect(kind('¡Apareció el hogar perfecto para Luna! Ya tiene familia.')).toBe('adopted');
+    expect(kind('Apareció quien la quiere: ya tiene casa.')).toBe('adopted');
     expect(kind('Apareció en la calle y ya fue adoptada, está en su nueva casa.')).toBe('adopted');
   });
 
