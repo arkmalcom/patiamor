@@ -8,7 +8,7 @@ This file is the contract between the API and the web app. If the code and this 
 
 1. **Permission first.** No post is read, and no photo or text copied, until the shelter says yes: to an admin, who writes down who, how and when, or by turning it on itself once it has claimed its page. Until then its page has only public facts (name, area, one sentence, website) and a link to its Instagram. A yes taken back, or a reading an admin stops, forgets everything not yet published, and starting again takes a new yes.
 2. **Official API only.** Posts are read through Instagram's Graph API (Business Discovery), asked by the project's own professional account. Never scraping, never a logged-in browser, never a paid scraper.
-3. **Nothing is invented.** Every fact shown comes from the caption (or, for the species only, the photo). A fact the caption doesn't state is unknown, and the app says nothing about it.
+3. **Nothing is invented.** Every fact shown comes from what the post says: its caption and the words written on its first picture (or, for the species only, the photo). A fact it doesn't state is unknown, and the app says nothing about it. No photo is ever retouched, only cropped.
 4. **Always credited.** Every imported animal names the shelter and links to the original post.
 5. **An unclaimed shelter is never presented as verified.** It has no donation accounts, help cases, lost and found posts, foster offers or in-app adoption requests: nobody there would read them. People are sent to its Instagram.
 6. **A shelter that asks to leave is taken off** as soon as we read its message: page, animals and photos. It is never added or read again.
@@ -19,23 +19,32 @@ This file is the contract between the API and the web app. If the code and this 
 
 ```
 every 5 minutes, one small step (the free plan gives a run 10 ms of CPU):
-  a post waiting to be read? → read it: AI reads caption + photo → checks in code → listing, review or ignore
+  a post waiting to be read? → read it: AI reads caption + what's written on the picture → checks in code → listing, review or ignore
   otherwise                  → check the one account that has waited longest (at least 6 hours since its last check),
                                among those whose shelter said yes
 every morning                → take down imported animals with no news in 90 days
 ```
 
-- **AI**: Workers AI, `@cf/google/gemma-4-26b-a4b-it`, thinking off, caption plus one small photo. Free allowance: 10,000 neurons a day, about 11 per post. At most `READS_PER_DAY = 300`. No JSON schema is enforced: with one, this model filled some answers with blank lines until it ran out, so the code checks the answer instead.
-- **Photos**: copied once through the Images binding to WebP without metadata, at most 3 per post, each with its thumbnail. A listing uses up to 6 of the free plan's 5,000 conversions a month and any other post 2. For shelters that post once a day, half of it adoptions, that is room for about 40 in all, and about 15 new ones in one month, because each first look reads 60 days. Past 5,000 Cloudflare refuses (error 9422, never a charge), and new animals arrive as drafts without a photo. Same size limits and storage ceiling as uploads (`photos.ts`), under the key prefix `feeds/<petId>/`, served for a day (uploads: a year), so a removed shelter's photos don't linger in caches. An imported animal withdrawn for 30 days loses all its photos in the morning job. Reels use their cover image.
+- **AI**: Workers AI, `@cf/google/gemma-4-26b-a4b-it`, thinking off. For each post, one question to copy the words on its first picture (about 4 neurons) and one with caption, words and a small photo (about 11); a flyer that becomes a listing takes one more to find the clean part of its photo (about 10). Free allowance: 10,000 neurons a day. At most `READS_PER_DAY = 300`. No JSON schema is enforced: with one, this model filled some answers with blank lines until it ran out, so the code checks the answer instead.
+- **Photos**: copied once through the Images binding to WebP without metadata, at most 3 per post, each with its thumbnail. A listing uses up to 6 of the free plan's 5,000 conversions a month, 2 more for each photo cut out of a flyer, and any other post 2. For shelters that post once a day, half of it adoptions, that is room for about 35 in all, and about 12 new ones in one month, because each first look reads 60 days. Past 5,000 Cloudflare refuses (error 9422, never a charge), and new animals arrive as drafts without a photo. Same size limits and storage ceiling as uploads (`photos.ts`), under the key prefix `feeds/<petId>/`, served for a day (uploads: a year), so a removed shelter's photos don't linger in caches. An imported animal withdrawn for 30 days loses all its photos in the morning job. Reels use their cover image.
 - **How far back a check reads**: the first one since the reading (last) started, posts up to 60 days old. Later ones go back to the oldest post that still has an animal listed, so an old post edited to "ADOPTADA", or deleted, is noticed. Never more than 3 pages of 25. A feed with no stored posts counts as a first check, so one that failed at first still gets its 60 days later. A post still waiting takes the newest photo links at every check, because Instagram's expire.
 - **Tries**: a post that fails to read is tried again after 10 minutes, and a third time a day later; then it is ignored as `unreadable`. A first photo that fails to download counts as a failed try (before the AI is asked), except on the last, which goes on without a photo.
 - **Order**: posts are read oldest first, so "¡Luna fue adoptada!" is never read before the post it ends.
 - **Timeouts**: 10 seconds for the Instagram call and for each photo download.
 - **CPU**: every step goes over the free plan's 10 ms. Measured on staging on 2026-12-24: a check took 10 to 21 ms, reading a post 29 (median; at most 79), and a new listing with three photos as large as Instagram's 63 (at most 92). All 64 reads finished, at more than 100 times the real pace; ordinary pages pass 10 ms too after a quiet spell. But Cloudflare says it stops a Worker that goes over "consistently" (outcome `exceededCpu` in `cf tail`), and then posts would end up as `unreadable`. If that starts, copy one photo per step, or move to the paid plan ($5 a month).
 
+### Flyers
+
+Many shelters post a design: a photo of the animal with words, badges and stickers around it or on top. `flyers.ts` deals with them in two steps:
+
+- **The words.** The model copies what is written on the first picture, line by line, and that text is read after the caption, as if it were part of it: same facts, same checks. So a post with no caption at all can be a listing. A picture with nothing written on it, and no caption, is ignored (`no_caption`).
+- **The photo.** The model says where each photo, animal, face and piece of text is. Code then finds, for each photo in the design, the largest rectangle that shows at least 60% of the face and touches no words. The listing shows plain photos first, then those pieces, each with its focus on the face. A whole flyer is shown only when there is nothing else, which happens when the words are on the animal itself.
+
+Measured on 2026-12-24 with 26 made-up pictures (framed and full-size designs, stories, script lettering, small print, a stamp across the photo, collages, an event poster, a photo of a printed poster, plain photos): every one of 667 words copied, all 26 told apart, and no crop with a word in it (a few kept the corner of a sticker). Three had their words on the animal's face and stayed whole. Real flyers may be harder: look at the first ones.
+
 ### From a post to a listing
 
-The model says what kind of post it is, whether that's clear, the species, how many animals, the sex, and a list of only the facts the caption states, each with the caption's literal words:
+The model says what kind of post it is, whether that's clear, the species, how many animals, the sex, and a list of only the facts the caption states, each with the post's literal words (below, "caption" is the caption and the words on the first picture):
 
 ```
 kind     adoption | adopted | died | lost_found | fundraising | sale | other
@@ -51,12 +60,13 @@ Code then decides; the model never does (`read.ts` for the facts, `listing.ts` f
 - An animal that is neither a dog nor a cat → ignored.
 - `adopted` → this post's animal, or the only one of the same shelter with that name, is marked adopted. The caption has to say it in so many words. The post itself is ignored.
 - `died` → the same, but that animal is withdrawn as `fallecio`. It never shows as adopted.
+- A caption that asks whose the animal is, or looks for its owner, is never sure: a found pet must not be offered for adoption. One that says a lost animal "apareció" is not an adoption either.
 - Anything else → ignored, keeping only its id and a hash of the caption.
 - The same shelter posting the same name and species again refreshes the listing it already has; it never makes a second one.
 - A caption that changes is read again, only to see whether the animal was adopted or died. Edits made by people are never overwritten.
 - A post that disappears from the feed takes its listing down (unless another post shows the same animal), but only when two checks in a row miss it (`feed_posts.missing_at`): a deleted post comes down within about 12 hours. Animals held in review (`in_review`) are reached by all of these rules too.
 
-**Name** when the caption gives none: `Perrita`, `Perrito`, `Gatita`, `Gatito`; with several animals, their names ("Kira y Max") or `3 perritos`, `2 gatitas`. **Story**: the shelter's own words, cut to 700 characters at a sentence, without hashtags, links, emails, or any sentence with a handle, a phone or account number, or money. **Place**: the one the caption names, taking the nearest to the shelter when several share the name; a neighbourhood more than 20 km away is taken for another one, and then, or when the caption names none, it's the shelter's.
+**Name** when the caption gives none: `Perrita`, `Perrito`, `Gatita`, `Gatito`; with several animals, their names ("Kira y Max") or `3 perritos`, `2 gatitas`. **Story**: the shelter's own words (its caption or, when that says nothing, the words on the picture), cut to 700 characters at a sentence, without hashtags, links, emails, or any sentence with a handle, a phone or account number, or money. **Place**: the one the caption names, taking the nearest to the shelter when several share the name; a neighbourhood more than 20 km away is taken for another one, and then, or when the caption names none, it's the shelter's.
 
 ## Data (migrations 0028 to 0030)
 

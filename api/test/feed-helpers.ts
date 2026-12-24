@@ -25,6 +25,8 @@ export function fakeDeps(readings: Record<string, Reading | Error> = {}, photos 
       if (r instanceof Error) throw r;
       return r;
     },
+    wordsOn: async () => '',
+    cleanPhotos: async () => [],
     image: async () => (photos ? { full: new Uint8Array([1, 2, 3]), thumb: new Uint8Array([4, 5]), width: 1600, height: 1200, hash: crypto.randomUUID().replaceAll('-', '') } : null),
   };
 }

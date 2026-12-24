@@ -85,6 +85,21 @@ describe('found a home', () => {
   });
 });
 
+describe('lost and found', () => {
+  it('a lost animal back with its own family was not adopted, and one a family appeared for was', () => {
+    const kind = (caption: string) => read(caption, [], { kind: 'adopted' }).kind;
+    expect(kind('¡APARECIÓ TOBY! 🎉 Ya está en su casa con su familia.')).toBe('lost_found');
+    expect(kind('Toby se reencontró con su familia ❤️')).toBe('lost_found');
+    expect(kind('¡Apareció una familia para Luna! Hoy duerme en su nueva casa.')).toBe('adopted');
+    expect(kind('Apareció en la calle y ya fue adoptada, está en su nueva casa.')).toBe('adopted');
+  });
+
+  it('a caption that looks for an owner is never sure to be an adoption', () => {
+    for (const caption of ['¿De quién es esta gatica? Para entregarla pedimos una foto con ella.', 'Si es tuyo, escríbenos.', 'Buscamos a su dueño.', 'La cuidamos hasta que aparezca su dueña.']) expect(read(caption).sure, caption).toBe(false);
+    for (const caption of ['Luna busca su familia para siempre.', 'Su dueña falleció y no puede quedarse.', 'Busca un dueño responsable.']) expect(read(caption).sure, caption).toBe(true);
+  });
+});
+
 describe('the model\'s answer', () => {
   const env = (content: string | Error) => ({ AI: { run: async () => { if (content instanceof Error) throw content; return { choices: [{ message: { content } }] }; } } as unknown as Ai });
   const post = { caption: '𝗟𝘂𝗻𝗮 busca hogar', postedAt: POSTED, image: null };

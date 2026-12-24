@@ -2,6 +2,7 @@ import { isoIn, nowIso, sha256 } from '../auth/crypto';
 import type { Env } from '../env';
 import { STORAGE_MAX } from '../photos';
 import { links as webLinks } from '../portal';
+import { cleanPhotos, wordsOn } from './flyers';
 import { makeImage, type Made } from './images';
 import { judge, nameFor, placeFor, storyFrom } from './listing';
 import { readInstagram } from './instagram';
@@ -14,7 +15,7 @@ import { FeedError, type FeedPage, type FeedPost, type ReadFeed } from './source
 // else check the feed that has waited longest. Every step claims what it works on before doing it, so a manual
 // check and the cron can overlap, or a step can die halfway, and a post still never makes two animals.
 
-/** Reads of posts per day, so the AI stays within Workers AI's free allowance (10,000 neurons a day; a post takes about 11). */
+/** Reads of posts per day, so the AI stays within Workers AI's free allowance (10,000 neurons a day; a post takes about 15, a flyer about 25). */
 export const READS_PER_DAY = 300;
 const CHECK_EVERY_MS = 6 * 3_600_000;
 /** The first check of a feed reads posts this old. Later ones read back to the oldest post that still has an animal
@@ -35,12 +36,14 @@ const DAY = 86_400_000;
 export interface Deps {
   read: typeof readPost;
   image: typeof makeImage;
+  wordsOn: typeof wordsOn;
+  cleanPhotos: typeof cleanPhotos;
   judge: typeof judge;
   nameFor: typeof nameFor;
   storyFrom: typeof storyFrom;
   placeFor: typeof placeFor;
 }
-export const realDeps: Deps = { read: readPost, image: makeImage, judge, nameFor, storyFrom, placeFor };
+export const realDeps: Deps = { read: readPost, image: makeImage, wordsOn, cleanPhotos, judge, nameFor, storyFrom, placeFor };
 
 /** Where posts come from: Instagram with a token; otherwise the made-up feed, except in production, which reads nothing. */
 export function feedSource(env: Env): ReadFeed | null {
@@ -119,7 +122,9 @@ export async function checkFeed(env: Env, feed: { shelter_id: string; handle: st
     const k = byId.get(p.id);
     const h = await hashOf(p.caption);
     if (!k) {
-      if (p.postedAt >= horizon) fresh.push({ id: p.id, url: p.url, at: p.postedAt, caption: p.caption, hash: h, media: JSON.stringify(p.media), state: p.caption.trim() ? 'new' : 'ignored', reason: p.caption.trim() ? null : 'no_caption' });
+      // Without a caption, the words may be on the picture.
+      const readable = p.caption.trim() || p.media.length;
+      if (p.postedAt >= horizon) fresh.push({ id: p.id, url: p.url, at: p.postedAt, caption: p.caption, hash: h, media: JSON.stringify(p.media), state: readable ? 'new' : 'ignored', reason: readable ? null : 'no_caption' });
     } else if (k.caption_hash !== h) {
       // Edited. A listed animal's post is read again only to see whether it was adopted ("ADOPTADA" added); a post
       // still waiting just takes the new words; one already ignored or ended stays so.
@@ -230,19 +235,23 @@ export async function readWaiting(env: Env, max: number, deps: Deps = realDeps, 
 
 async function readOne(env: Env, post: Claimed, deps: Deps): Promise<'done' | 'spent'> {
   const db = env.DB;
-  const caption = post.caption ?? '';
   const petId = crypto.randomUUID();
-  const photos: Made[] = [];
   try {
     const media = (JSON.parse(post.media ?? '[]') as string[]).slice(0, PHOTOS_PER_POST);
     const room = ((await db.prepare('SELECT bytes FROM photo_storage WHERE id = 1').first<{ bytes: number }>())?.bytes ?? 0) < STORAGE_MAX;
-    // The first photo goes first: its thumbnail is what the AI sees. The rest are only made if there will be a listing.
+    // The first photo goes first: the AI reads what is written on it and sees its thumbnail. The rest are only made if there will be a listing.
     const first = !post.pet_id && room && media[0] ? await deps.image(env, media[0]).catch(() => null) : null;
-    if (first) photos.push(first);
     // A photo that fails to download is likely a hiccup: try the post again before it becomes a draft with no photo.
-    else if (!post.pet_id && room && media[0] && env.IMAGES && post.attempts < TRIES) throw new Error('the first photo could not be copied');
-    const reading = await deps.read(env, { caption, postedAt: post.posted_at, image: first?.thumb ?? null });
-    const verdict = deps.judge(reading, caption, photos.length);
+    if (!first && !post.pet_id && room && media[0] && env.IMAGES && post.attempts < TRIES) throw new Error('the first photo could not be copied');
+    const written = first ? await deps.wordsOn(env, first.full) : '';
+    // What the post says: its caption, then the words on its first picture.
+    const says = [post.caption?.trim(), written].filter(Boolean).join('\n\n');
+    if (!says && !post.pet_id) {
+      await ignore(env, post.id, 'no_caption');
+      return 'done';
+    }
+    const reading = await deps.read(env, { caption: says, postedAt: post.posted_at, image: first?.thumb ?? null });
+    const verdict = deps.judge(reading, says, first ? 1 : 0);
 
     if (post.pet_id) {
       // Already listed: edits are never overwritten, so a second reading only matters if the animal was adopted.
@@ -253,11 +262,9 @@ async function readOne(env: Env, post: Claimed, deps: Deps): Promise<'done' | 's
       if (named?.results.length === 1) await finish(env, named.results[0].id, post.id, verdict.do);
       else await ignore(env, post.id, verdict.do);
     } else if (verdict.do === 'publish' || verdict.do === 'review') {
-      for (const url of media.slice(1)) {
-        const made = room ? await deps.image(env, url).catch(() => null) : null;
-        if (made) photos.push(made);
-      }
-      await list(env, deps, post, reading, verdict.do === 'review' ? verdict.reason : null, petId, photos);
+      const photos = room ? await photosOf(env, deps, media, first, written) : [];
+      const story = deps.storyFrom(post.caption ?? '') || deps.storyFrom(written);
+      await list(env, deps, post, reading, verdict.do === 'review' ? verdict.reason : null, petId, photos, says, story);
     } else await ignore(env, post.id, verdict.do === 'ignore' ? verdict.reason : 'other');
     return 'done';
   } catch (err) {
@@ -269,6 +276,20 @@ async function readOne(env: Env, post: Claimed, deps: Deps): Promise<'done' | 's
     if (post.attempts >= TRIES) await (post.pet_id ? db.prepare(`UPDATE feed_posts SET ${BACK} WHERE id = ?`) : db.prepare("UPDATE feed_posts SET state = 'ignored', reason = 'unreadable', caption = NULL, media = NULL WHERE id = ?")).bind(post.id).run();
     return 'done'; // otherwise it stays 'new' and is tried again once the lease runs out
   }
+}
+
+/** A listing's photos: the plain ones first, then those cut out of flyers. A whole flyer only when there is nothing else. */
+async function photosOf(env: Env, deps: Deps, media: string[], first: Made | null, written: string): Promise<Made[]> {
+  const found = await Promise.all(
+    media.map(async (url, i) => {
+      const made = i ? await deps.image(env, url).catch(() => null) : first;
+      if (!made) return { plain: [], cut: [], whole: [] };
+      if (!(i ? await deps.wordsOn(env, made.full) : written)) return { plain: [made], cut: [], whole: [] };
+      return { plain: [], cut: await deps.cleanPhotos(env, made), whole: [made] };
+    }),
+  );
+  const clean = [...found.flatMap((f) => f.plain), ...found.flatMap((f) => f.cut)];
+  return (clean.length ? clean : found.flatMap((f) => f.whole)).slice(0, PHOTOS_PER_POST);
 }
 
 const ignore = (env: Env, postId: string, reason: string) =>
@@ -293,13 +314,13 @@ async function finish(env: Env, petId: string, postId: string, how: 'adopted' | 
 }
 
 /** Makes the listing a post leads to: a new animal, or the one the same shelter already has for the same name and species. */
-async function list(env: Env, deps: Deps, post: Claimed, r: Reading, reason: string | null, petId: string, photos: Made[]) {
+async function list(env: Env, deps: Deps, post: Claimed, r: Reading, reason: string | null, petId: string, photos: Made[], says: string, story: string) {
   const db = env.DB;
   const ctx = await db.prepare('SELECT s.place_id, f.added_by FROM shelters s JOIN shelter_feeds f ON f.shelter_id = s.id WHERE s.id = ?').bind(post.shelter_id).first<{ place_id: string; added_by: string }>();
   if (!ctx) throw new Error('the shelter has no feed');
   const species = r.species === 'gato' ? 'gato' : 'perro';
   const url = post.url;
-  const mine = `UPDATE feed_posts SET state = ?, reason = ?, pet_id = ?, caption = CASE WHEN ? = 'review' THEN caption END, media = NULL WHERE id = ? AND state = 'new' AND read_at = ?`;
+  const mine = `UPDATE feed_posts SET state = ?, reason = ?, pet_id = ?, caption = CASE WHEN ? = 'review' THEN ? END, media = NULL WHERE id = ? AND state = 'new' AND read_at = ?`;
 
   const same = r.name
     ? await db
@@ -315,7 +336,7 @@ async function list(env: Env, deps: Deps, post: Claimed, r: Reading, reason: str
     const state = same.status === 'draft' ? 'review' : 'published';
     await db.batch([
       db.prepare('UPDATE pets SET source_url = ?, source_at = ?, updated_at = max(updated_at, ?) WHERE id = ?').bind(url, post.posted_at, post.posted_at, same.id),
-      db.prepare(mine).bind(state, same.reason, same.id, state, post.id, post.read_at),
+      db.prepare(mine).bind(state, same.reason, same.id, state, says, post.id, post.read_at),
     ]);
     return;
   }
@@ -337,15 +358,15 @@ async function list(env: Env, deps: Deps, post: Claimed, r: Reading, reason: str
         .bind(
           petId, ctx.added_by, post.shelter_id, deps.placeFor(r.place, ctx.place_id), species, deps.nameFor(r), r.sex, r.birthDate, r.size, r.energy,
           tri(r.goodWith.kids), tri(r.goodWith.dogs), tri(r.goodWith.cats), r.vaccinated ? 1 : 0, r.sterilized ? 1 : 0, r.dewormed ? 1 : 0,
-          deps.storyFrom(post.caption ?? ''), reason ? 'draft' : 'available', reason ? null : now, url, post.posted_at, now, post.posted_at,
+          story, reason ? 'draft' : 'available', reason ? null : now, url, post.posted_at, now, post.posted_at,
           post.id, post.read_at,
         ),
       ...keys.map((p, i) =>
         db
-          .prepare('INSERT INTO pet_photos (id, pet_id, r2_key, thumb_key, content_type, bytes, uploaded_by, position, width, height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .bind(crypto.randomUUID(), petId, p.key, p.thumbKey, 'image/webp', p.full.length + p.thumb.length, ctx.added_by, i, p.width, p.height),
+          .prepare('INSERT INTO pet_photos (id, pet_id, r2_key, thumb_key, content_type, bytes, uploaded_by, position, focus, width, height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(crypto.randomUUID(), petId, p.key, p.thumbKey, 'image/webp', p.full.length + p.thumb.length, ctx.added_by, i, p.focus ?? '50% 40%', p.width, p.height),
       ),
-      db.prepare(mine).bind(state, reason, petId, state, post.id, post.read_at),
+      db.prepare(mine).bind(state, reason, petId, state, says, post.id, post.read_at),
     ]);
   } catch (err) {
     await env.PHOTOS.delete(keys.flatMap((p) => [p.key, p.thumbKey])).catch(() => {});

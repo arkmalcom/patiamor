@@ -4,7 +4,7 @@ import { forgetCatalogVersion } from '../src/cache';
 import { exports } from 'cloudflare:workers';
 import { checkFeed, feedStep, readWaiting, READS_PER_DAY, stopReading, takeDownStale } from '../src/feeds/sync';
 import { readInstagram } from '../src/feeds/instagram';
-import { makeImage } from '../src/feeds/images';
+import { makeImage, type Made } from '../src/feeds/images';
 import { FeedError, type ReadFeed } from '../src/feeds/source';
 import { trimPhotos } from '../src/lifecycle';
 import { vi } from 'vitest';
@@ -20,9 +20,9 @@ beforeEach(async () => {
 });
 
 describe('checking a feed', () => {
-  it('stores new posts, skips those older than 60 days and ones with no caption, and counts what it found', async () => {
+  it('stores new posts, skips those older than 60 days and ones with neither words nor pictures, and counts what it found', async () => {
     const s = await unclaimed();
-    const source = feedOf([post('p1', 'Luna busca hogar'), post('p2', 'Muy vieja', 90), post('p3', '   ')]);
+    const source = feedOf([post('p1', 'Luna busca hogar'), post('p2', 'Muy vieja', 90), post('p3', '   ', 1, [])]);
     expect(await check(s.id, source)).toBe(1);
     expect((await postRow('p1'))!.state).toBe('new');
     expect(await postRow('p2')).toBeNull();
@@ -125,6 +125,67 @@ describe('reading a post', () => {
     expect(pets).toHaveLength(1);
     expect(pets[0].source_url).toContain('d2');
     expect(await postRow('d2')).toMatchObject({ state: 'published', pet_id: pets[0].id });
+  });
+});
+
+describe('flyers', () => {
+  /** Pictures that differ by their link, so a test can say what is written on each. */
+  const picture = (url: string, focus?: string): Made => ({ full: new TextEncoder().encode(url), thumb: new Uint8Array([1]), width: 1080, height: 1350, hash: crypto.randomUUID().replaceAll('-', ''), focus });
+  const flyerDeps = (readings: Record<string, ReturnType<typeof reading>>, written: Record<string, string>, cuts: Record<string, Made[]> = {}) => ({
+    ...fakeDeps(readings),
+    image: async (_env: unknown, url: string) => picture(url),
+    wordsOn: async (_env: unknown, image: Uint8Array) => written[new TextDecoder().decode(image)] ?? '',
+    cleanPhotos: async (_env: unknown, flyer: Made) => cuts[new TextDecoder().decode(flyer.full)] ?? [],
+  });
+  const photosOf = async (pet: string) => (await env.DB.prepare('SELECT r2_key, focus FROM pet_photos WHERE pet_id = ? ORDER BY position').bind(pet).all<{ r2_key: string; focus: string }>()).results;
+  const stored = async (pet: string) => Promise.all((await photosOf(pet)).map(async (p) => (await env.PHOTOS.get(p.r2_key))!.text()));
+
+  it('a post with no caption is read from the words on its picture, and shows the photo without them', async () => {
+    const s = await unclaimed();
+    const words = '¡ADÓPTAME!\nSoy Kiara y busco familia\nLlama al 809-555-0118';
+    await check(s.id, feedOf([post('y1', '', 1, ['flyer'])]));
+    const deps = flyerDeps({ [words]: reading({ name: 'Kiara' }) }, { flyer: words }, { flyer: [picture('the dog', '62% 30%')] });
+    expect(await readWaiting(env, 1, deps)).toBe(1);
+    const [pet] = await petsOf(s.id);
+    expect(pet).toMatchObject({ name: 'Kiara', status: 'available', story: '¡ADÓPTAME!\nSoy Kiara y busco familia' });
+    expect(await stored(pet.id)).toEqual(['the dog']);
+    expect(await photosOf(pet.id)).toMatchObject([{ focus: '62% 30%' }]);
+  });
+
+  it('plain photos come before the ones cut out of a flyer, and the caption tells the story', async () => {
+    const s = await unclaimed();
+    await check(s.id, feedOf([post('y2', 'Kiara busca hogar.', 1, ['flyer', 'plain'])]));
+    const deps = flyerDeps({ 'Kiara busca hogar.\n\n2 años': reading({ name: 'Kiara' }) }, { flyer: '2 años' }, { flyer: [picture('cut')] });
+    await readWaiting(env, 1, deps);
+    const [pet] = await petsOf(s.id);
+    expect(pet.story).toBe('Kiara busca hogar.');
+    expect(await stored(pet.id)).toEqual(['plain', 'cut']);
+  });
+
+  it('a flyer with its words on the animal goes whole, but only when there is no other photo', async () => {
+    const s = await unclaimed();
+    await check(s.id, feedOf([post('y3', 'Kiara', 2, ['flyer']), post('y4', 'Toto', 1, ['flyer', 'plain'])]));
+    const deps = flyerDeps({ 'Kiara\n\nURGE': reading({ name: 'Kiara' }), 'Toto\n\nURGE': reading({ name: 'Toto' }) }, { flyer: 'URGE' });
+    await readWaiting(env, 2, deps);
+    const pets = await petsOf(s.id);
+    expect(await stored(pets.find((p) => p.name === 'Kiara')!.id)).toEqual(['flyer']);
+    expect(await stored(pets.find((p) => p.name === 'Toto')!.id)).toEqual(['plain']);
+  });
+
+  it('a picture with no words and no caption is ignored without asking what kind of post it is', async () => {
+    const s = await unclaimed();
+    await check(s.id, feedOf([post('y5', ' ', 1, ['plain'])]));
+    const deps = flyerDeps({}, {});
+    await readWaiting(env, 1, deps);
+    expect(await postRow('y5')).toMatchObject({ state: 'ignored', reason: 'no_caption', media: null });
+    expect(deps.reads).toEqual([]);
+  });
+
+  it('a draft keeps the words on the picture for whoever reviews it', async () => {
+    const s = await unclaimed();
+    await check(s.id, feedOf([post('y6', 'Mira', 1, ['flyer'])]));
+    await readWaiting(env, 1, flyerDeps({ 'Mira\n\nBusco hogar': reading({ sure: false }) }, { flyer: 'Busco hogar' }));
+    expect(await postRow('y6')).toMatchObject({ state: 'review', caption: 'Mira\n\nBusco hogar' });
   });
 });
 

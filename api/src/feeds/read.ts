@@ -69,30 +69,24 @@ export async function readPost(env: Pick<Env, 'AI'>, post: { caption: string; po
 
 /** The model's answer, as it came. */
 export async function ask(env: Pick<Env, 'AI'>, caption: string, image: Uint8Array | null): Promise<Record<string, unknown>> {
-  const input = {
-    messages: [
-      { role: 'system', content: PROMPT },
-      {
-        role: 'user',
-        content: [
-          ...(image ? [{ type: 'image_url', image_url: { url: `data:image/${image[0] === 0xff ? 'jpeg' : 'webp'};base64,${image.toBase64()}` } }] : []),
-          { type: 'text', text: `Caption:\n"""\n${caption}\n"""` },
-        ],
-      },
-    ],
-    chat_template_kwargs: { enable_thinking: false },
-    temperature: 0,
-    // No JSON schema: with one, this model fills some answers with blank lines until it runs out (2026-12-24).
-    max_completion_tokens: 500,
-  };
+  // No JSON schema: with one, this model fills some answers with blank lines until it runs out (2026-12-24).
+  const text = await chat(env, [{ role: 'system', content: PROMPT }, { role: 'user', content: [...(image ? [picture(image)] : []), { type: 'text', text: `Caption:\n"""\n${caption}\n"""` }] }], 500);
+  // Some answers come wrapped in a code fence. One that isn't the form throws, and the post is tried again.
+  return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as Record<string, unknown>;
+}
+
+/** What the model says, in at most `max` tokens. */
+export async function chat(env: Pick<Env, 'AI'>, messages: unknown[], max: number): Promise<string> {
+  const input = { messages, chat_template_kwargs: { enable_thinking: false }, temperature: 0, max_completion_tokens: max };
   const out = (await env.AI!.run(MODEL, input as never).catch((err: unknown) => {
     // 3036 / 4006: "you have used up your daily free allocation of 10,000 neurons".
     throw /\b(3036|4006)\b|daily free allocation/i.test(String(err)) ? new AllowanceSpent() : err;
   })) as { choices?: { message?: { content?: string | null } }[] };
-  const text = out.choices?.[0]?.message?.content ?? '';
-  // Some answers come wrapped in a code fence. One that isn't the form throws, and the post is tried again.
-  return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as Record<string, unknown>;
+  return out.choices?.[0]?.message?.content ?? '';
 }
+
+/** A WebP or JPEG, the way the model takes it. */
+export const picture = (image: Uint8Array) => ({ type: 'image_url', image_url: { url: `data:image/${image[0] === 0xff ? 'jpeg' : 'webp'};base64,${image.toBase64()}` } });
 
 /** Lowercase words, without accents or punctuation. */
 export const fold = (s: string) => s.normalize('NFKD').replace(/\p{Mn}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -112,8 +106,12 @@ const HERS = /\b(hembr\w*|perrita\w?|gati[tc]as?|cachorr(?:it)?as?|abuelita|viej
 const HIS = /\b(mach\w*|perrito\w?|gati[tc]os?|cachorr(?:it)?os?|abuelito|viejito|nino|nene|chico|el es|he|his|him|male|boy|(?:vacunad|esterilizad|castrad|operad|desparasitad|rescatad|abandonad|educad|carinos|tranquil|activ|timid|san|flac|gord|mans|cieg|median|pequen)o|jugueton|grandote)\b/;
 /** Being adopted takes a listing down, so the caption must say it in so many words. */
 const FOUND_HOME = /adopta(?:d|r?on)|adopted|\b(?:en|a) (?:casa|casita|hogar|familia)\b|(?:nuev[oa]|su|un) (?:hogar|casa|casita|familia)|(?:tiene|encontro|consiguio) (?:ya )?(?:hogar|casa|casita|familia)|(?:new|forever) home/;
+/** "¡Apareció Toby! Ya está en su casa": a lost animal back with its own family, not an adopted one. */
+const CAME_BACK = /\b(?:aparecio(?! (?:una|la|su) familia)|aparecieron|reencontr\w+|reunited)\b/;
 /** Someone is ahead, but it hasn't gone home yet: neither adopted nor a sure adoption. */
 const SPOKEN_FOR = /\ben proceso de adop|\b(?:reservad|apartad|pre ?adoptad)[oa]s?\b|\b(?:tiene|tienen) (?:quien|adoptante)\b|\bon hold\b|adoption pending/;
+/** "¿De quién es esta gatica?": somebody's pet may be waiting for them, so a person decides, whatever the model says. */
+const OWNER_SOUGHT = /\bde quien es\b|\bes tuy[oa]\b|\b(?:busca\w*|aparezcan?|encontrar) (?:a )?(?:sus?|el|la|los) duen/;
 /** "Lleva 2 años con nosotros" is a wait, not an age; "rescatada en Haina" isn't where it is. */
 const A_WAIT = [/\b(?:llev\w+|hace|desde|tras|despues de|por|for)(?: \w+)?$/, /^(?:con nosotros|en el refugio|esperando|de espera|buscando|atras|with us|waiting)/];
 const FOUND_AT = /\b(?:rescat|encontr|abandon|recog|aparec|lleg|dejar|botar|atropell|found|rescued|dumped)\w*(?: \w+){0,7}$/;
@@ -163,7 +161,8 @@ export function factsIn(answer: Record<string, unknown>, caption: string, posted
   const said = oneOf(KINDS, answer.kind);
   if (!said) throw new Error('unreadable answer');
   const spokenFor = (said === 'adoption' || said === 'adopted') && SPOKEN_FOR.test(text);
-  const kind = spokenFor ? 'adoption' : said === 'adopted' && !FOUND_HOME.test(text) ? 'other' : said;
+  const cameBack = CAME_BACK.test(text) && !/adopt/.test(text);
+  const kind = spokenFor ? 'adoption' : said !== 'adopted' ? said : cameBack ? 'lost_found' : FOUND_HOME.test(text) ? said : 'other';
   const count = Math.min(20, Math.max(1, Math.round(Number(answer.count)) || 1));
   // For several animals, only what they all share.
   const mixed = count > 1 && HERS.test(text) && HIS.test(text);
@@ -172,7 +171,7 @@ export function factsIn(answer: Record<string, unknown>, caption: string, posted
   const energy = oneOf(['tranquila', 'alta'] as const, value('energy'));
   return {
     kind,
-    sure: answer.sure === true && !spokenFor,
+    sure: answer.sure === true && !spokenFor && !OWNER_SOUGHT.test(text),
     species: oneOf(SPECIES, answer.species),
     count,
     name: names.size === count && count < 4 ? listed([...names]).slice(0, 40) : null,

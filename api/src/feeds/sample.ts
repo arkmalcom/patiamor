@@ -25,6 +25,7 @@ const ACCOUNTS: Record<string, { name: string; bio: string; website: string | nu
       post('sol', 2, 8, '🐾 CAMADA EN ADOPCIÓN 🐾 5 cachorritos de 3 meses, rescatados de un patio en Los Mina. Desparasitados, la primera vacuna puesta. Se entregan con compromiso de esterilizar. Info por mensaje directo 🙏 #cachorros #adopcion', '/perros/chispa.jpg'),
       post('sol', 3, 15, '¡PINTO FUE ADOPTADO! 🏡❤️ Gracias a todos los que compartieron. Ahora duerme en una cama con almohada. ADOPTADO ✅', '/perros/pinto.jpg'),
       post('sol', 4, 20, 'Ayúdanos con la cirugía de Brisa 🙏 Necesitamos RD$18,000 para operarla. Cuenta de ahorros Banco de Ejemplo 000-123456-7 a nombre de Huellas del Sol. ¡Cada peso cuenta! #ayuda', '/perros/brisa.jpg'),
+      post('sol', 5, 1, '', '/perros/afiche-merengue.jpg'), // no caption: it's all written on the picture
     ],
   },
   'patas.nube.ejemplo': {
@@ -36,6 +37,7 @@ const ACCOUNTS: Record<string, { name: string; bio: string; website: string | nu
       post('nube', 2, 5, '🚨 PERDIDA 🚨 Chispa, perrita pequeña blanca con manchas marrones, collar azul, se perdió ayer en Los Jardines. Si la ves, escríbenos por favor 🙏 #perdida #seBusca', '/perros/chispa.jpg'),
       post('nube', 4, 7, 'Café busca hogar 🐈‍⬛☕ Gata de 3 años, pequeña y tranquila. Esterilizada y vacunada. Se lleva bien con otros gatos, pero no con perros. Escríbenos por mensaje directo 💌 #gatosdeRD #adopta', '/gatos/cafe.jpg'),
       post('nube', 3, 12, '📅 Jornada de esterilización GRATIS este sábado 9:00 a.m. en la plaza del barrio. Trae a tu perro o gato en ayunas. Cupos limitados ✂️🐾 #esterilizacion', '/perros/cacao.jpg'),
+      post('nube', 5, 1, '❤️🐾', '/gatos/afiche-sazon.jpg'),
     ],
   },
   'gatos.faro.ejemplo': {
