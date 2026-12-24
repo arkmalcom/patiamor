@@ -178,7 +178,7 @@ type Feed = NonNullable<PortalShelter['feed']>;
 const feedHint = (f: Feed) =>
   f.status === 'active' ? [t('feed.portal.on'), f.checkedAt && t('feed.portal.checked', { when: ago(f.checkedAt) })].filter(Boolean).join(' ') : t('feed.portal.off');
 
-/** The switch for reading the shelter's own Instagram: it stops new animals, and keeps the ones already here. */
+/** The switch for reading the shelter's own Instagram: on is its permission; off keeps the animals already here. */
 const feedToggle = (f: Feed): Raw => html`
   <div class="feed-toggle">
     <label class="check"><input type="checkbox" data-feed ${f.status === 'active' ? 'checked' : ''} /><span>${t('feed.portal.label', { handle: f.handle })}</span></label>

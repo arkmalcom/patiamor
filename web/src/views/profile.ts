@@ -70,7 +70,7 @@ function lister(pet: PetDetail, km: number): Raw {
       <span class="shelter__mark" aria-hidden="true">${icon(House, 22)}</span>
       <div>
         <p class="shelter__name"><a class="shelter__link" href="/refugios/${encodeURIComponent(s.slug)}">${s.name}</a> ${s.claimed ? '' : html`<span class="status-chip status-chip--unclaimed">${icon(AtSign, 16)}${t('shelters.unclaimed')}</span>`}</p>
-        <p class="muted">${s.place ?? pet.place.name}, ${s.municipality ?? pet.place.municipality}${(s.place ?? pet.place.name) === pet.place.name ? ` · ${away(km)}` : '' /* the distance is the animal's, which may be elsewhere */}</p>
+        <p class="muted">${[...new Set([s.place ?? pet.place.name, s.municipality ?? pet.place.municipality])].join(', ')}${(s.place ?? pet.place.name) === pet.place.name ? ` · ${away(km)}` : '' /* the distance is the animal's, which may be elsewhere */}</p>
         ${s.claimed ? '' : html`<p class="shelter__meta">${t('profile.lister.unclaimedNote', { shelter: s.name })}</p>`}
         ${validHandle(s.instagram) ? html`<p class="shelter__meta"><a href="https://instagram.com/${s.instagram}" target="_blank" rel="noopener noreferrer">${t('profile.lister.instagram', { handle: s.instagram })}</a></p>` : ''}
         ${s.visitHours ? html`<p class="shelter__meta"><strong>${t('profile.visits')}:</strong> ${s.visitHours}</p>` : ''}
@@ -89,10 +89,12 @@ export const donation = (shelter: string, d: Donation): Raw => html`
   </details>`;
 
 /** The shelter's accounts (a help case, which is about giving, shows them unfolded). */
-export function accounts(shelter: string, d: Donation): Raw {
+export const accounts = (shelter: string, d: Donation): Raw => html`<p class="donation__lede">${t('donation.lede', { shelter })}</p>${accountList(d)}`;
+
+/** Each account, with a button to copy its number (`bindCopyAccounts`), and the shelter's note. */
+export function accountList(d: Donation): Raw {
   const row = (label: string, value: Raw | string) => html`<div><dt>${label}</dt><dd>${value}</dd></div>`;
   return html`
-    <p class="donation__lede">${t('donation.lede', { shelter })}</p>
     <ul class="donation__accounts">
       ${d.accounts.map(
         (a) => html`<li class="donation__item">

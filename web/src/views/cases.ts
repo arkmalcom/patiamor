@@ -23,7 +23,7 @@ const CHIP: Record<CaseStatus, string> = { draft: 'draft', open: 'available', re
 const chip = (s: CaseStatus) => html`<span class="status-chip status-chip--pet-${CHIP[s]}">${icon(STATUS_ICON[s], 16)}${t(`cases.status.${s}`)}</span>`;
 
 const ERRORS = [
-  'invalid_species', 'invalid_name', 'invalid_need', 'invalid_cost', 'invalid_pet', 'contact_in_text', 'no_donation_accounts', 'story_required',
+  'invalid_species', 'invalid_name', 'invalid_need', 'invalid_cost', 'invalid_pet', 'contact_in_text', 'no_donation_accounts', 'donations_held', 'story_required',
   'photo_required', 'shelter_not_verified', 'shelter_suspended', 'case_ended', 'too_many_cases', 'update_too_short', 'outcome_too_short', 'not_open',
   'too_many_updates', 'invalid_status',
 ] as const;
@@ -47,7 +47,7 @@ const notFound = (root: HTMLElement) =>
 
 /** Why this shelter can't publish (yet), or null. */
 const blocked = (s: CaseShelter): Key | null =>
-  s.status === 'suspended' ? 'cases.err.shelter_suspended' : s.status !== 'verified' ? 'cases.err.shelter_not_verified' : !s.hasDonation ? 'cases.noDonation' : null;
+  s.status === 'suspended' ? 'cases.err.shelter_suspended' : s.status !== 'verified' ? 'cases.err.shelter_not_verified' : !s.hasDonation ? 'cases.noDonation' : s.donationsHeld ? 'cases.err.donations_held' : null;
 const up = (s: CaseShelter) => (s.role === 'admin' ? back('/refugio/admin/casos', t('cases.admin.title')) : back('/refugio', t('portal.title')));
 
 // ---------- The shelter's cases ----------
@@ -142,7 +142,7 @@ function form(root: HTMLElement, shelter: CaseShelter, pets: CasePet[], existing
         ${existing ? html`<p class="listing-status">${chip(existing.status)}</p>` : ''}
         ${shelter.role === 'admin' ? html`<p class="portal-card__reason">${t('cases.adminNote', { shelter: shelter.name })}</p>` : ''}
         ${existing?.stale ? html`<p class="portal-card__reason">${t('cases.stale')}</p>` : ''}
-        ${existing?.status === 'open' && !existing.stale && shelter.hasDonation
+        ${existing?.status === 'open' && !existing.stale && shelter.hasDonation && !shelter.donationsHeld
           ? html`<a class="button button--outline button--small listing-copy" href="/caso/${encodeURIComponent(existing.id)}">${icon(Eye, 16)}${t('cases.view')}</a>`
           : ''}
         <form class="portal-form listing-form" id="case-form" novalidate>
@@ -193,7 +193,7 @@ function form(root: HTMLElement, shelter: CaseShelter, pets: CasePet[], existing
           </fieldset>
 
           <div class="listing-form__actions">
-            ${draft && !canPublish ? html`<p class="muted">${t('cases.publishLater')}</p>` : ''}
+            ${draft && !canPublish ? html`<p class="muted">${t(shelter.hasDonation && shelter.donationsHeld ? 'cases.err.donations_held' : 'cases.publishLater')}</p>` : ''}
             <p class="form-error" role="alert" hidden data-error></p>
             <p class="muted" role="status" data-progress></p>
             <div class="listing-form__buttons">

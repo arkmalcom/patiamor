@@ -159,8 +159,11 @@ const MAX_ACCOUNTS = 4;
 async function openDonation(shelter: PortalShelter, opener: HTMLButtonElement) {
   opener.disabled = true;
   let d: Donation | null;
+  let held: boolean;
   try {
-    d = (await api.shelter(shelter.id)).shelter.donation ?? null;
+    const now = (await api.shelter(shelter.id)).shelter;
+    d = now.donation ?? null;
+    held = !!now.donationsHeld;
   } catch (err) {
     return toast(failText(err));
   } finally {
@@ -173,6 +176,7 @@ async function openDonation(shelter: PortalShelter, opener: HTMLButtonElement) {
     t('donation.portal.title', { name: shelter.name }),
     html`<form class="outcome__form" id="donation-form" novalidate>
       <p>${t('donation.portal.lede')}</p>
+      ${held ? html`<p class="portal-card__reason">${t('donation.portal.held')}</p>` : ''}
       <div class="donation-accounts" data-accounts></div>
       <button class="text-button" type="button" data-add-account>${icon(Plus, 18)}${t('donation.portal.add')}</button>
       <label class="field">
@@ -254,7 +258,7 @@ async function openDonation(shelter: PortalShelter, opener: HTMLButtonElement) {
     try {
       const saved = await api.saveDonation(shelter.id, { accounts: filled, note: remove ? '' : String(new FormData(formEl).get('note') ?? '').trim() });
       closeSheet();
-      toast(t(saved ? 'donation.portal.saved' : 'donation.portal.removed'));
+      toast(t(!saved ? 'donation.portal.removed' : held ? 'donation.portal.savedHeld' : 'donation.portal.saved'));
     } catch (err) {
       const code = err instanceof ApiError ? err.code : '';
       const index = err instanceof ApiError && typeof err.data.index === 'number' ? err.data.index : null;

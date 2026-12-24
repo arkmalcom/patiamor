@@ -5,9 +5,9 @@ import type { AppContext } from '../env';
 import { PET_JOINS, SUMMARY_COLUMNS, summary, VISIBLE, type SummaryRow } from '../pets';
 import { roleIn } from '../portal';
 
-// Shelters as the public sees them (/refugios): the verified ones and those created from their Instagram posts
-// (unclaimed, docs/aggregator.md), each with its animals. Read through the same edge cache and catalogue version as
-// the pet list. An unclaimed shelter shows no phone, hours or donation accounts: nobody there has given any.
+// Shelters as the public sees them (/refugios): the verified ones and those we made a page for (unclaimed,
+// docs/aggregator.md), each with its animals. Read through the same edge cache and catalogue version as the pet
+// list. An unclaimed shelter shows no phone, hours or donation accounts: nobody there has given any.
 
 type C = Context<AppContext>;
 type DB = D1Database;
@@ -73,18 +73,26 @@ export async function cachedShelter(c: C, slug: string) {
   return res.json<{ shelter?: { name: string; instagram: string | null }; pets?: { photo: { url: string | null; thumb: string | null } }[]; error?: string }>();
 }
 
-// An owner stops (or restarts) the reading of their shelter's Instagram: what is published stays either way.
+// The owner's switch for reading their shelter's Instagram. On is the shelter's own yes; off takes it back, so no admin
+// can turn it on again without a new one. What is published stays, and posts nobody had read yet are forgotten.
 export const feedPortal = new Hono<AppContext>();
 
 feedPortal.put('/shelters/:id/feed', async (c) => {
-  if (!c.get('user')) return c.json({ error: 'unauthenticated' }, 401);
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'unauthenticated' }, 401);
+  const db = c.env.DB;
   const id = c.req.param('id');
   if ((await roleIn(c, id)) !== 'owner') return c.json({ error: 'not_found' }, 404);
-  const feed = await feedOf(c.env.DB, id);
+  const feed = await feedOf(db, id);
   if (!feed) return c.json({ error: 'not_found' }, 404);
   const b = await c.req.json<{ active?: unknown }>().catch(() => ({}) as { active?: unknown });
   if (typeof b.active !== 'boolean') return c.json({ error: 'invalid_request' }, 400);
   if (feed.status === 'removed') return c.json({ error: 'removed' }, 409);
-  await c.env.DB.prepare('UPDATE shelter_feeds SET status = ? WHERE shelter_id = ?').bind(b.active ? 'active' : 'paused', id).run();
-  return c.json({ feed: await feedOf(c.env.DB, id) });
+  if (b.active) await db.prepare("UPDATE shelter_feeds SET status = 'active', added_by = coalesce(added_by, ?) WHERE shelter_id = ?").bind(user.id, id).run();
+  else
+    await db.batch([
+      db.prepare("UPDATE shelter_feeds SET status = 'no_permission' WHERE shelter_id = ?").bind(id),
+      db.prepare("DELETE FROM feed_posts WHERE shelter_id = ? AND state = 'new' AND pet_id IS NULL").bind(id),
+    ]);
+  return c.json({ feed: await feedOf(db, id) });
 });

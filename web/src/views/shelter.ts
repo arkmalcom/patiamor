@@ -2,7 +2,7 @@ import { ArrowLeft, AtSign, Clock, Globe, House, MapPin, Phone } from 'lucide';
 import { api, ApiError, type ShelterPage } from '../api';
 import { CONTACT_EMAIL, type PetSummary } from '../data';
 import { $$, html, icon, mount, type Raw } from '../dom';
-import { ago, t } from '../i18n';
+import { ago, areaText, t } from '../i18n';
 import { navigate } from '../nav';
 import { setPage, titled } from '../seo';
 import { cachePets, placePet } from '../store';
@@ -14,7 +14,8 @@ import { petRow } from './search';
 import { forgetShelters, shelterChip } from './shelters';
 
 // A shelter's page (/refugios/<slug>): who it is, where, how to reach it, its animals and, while nobody
-// manages it, how to claim it or have it removed. An unclaimed page says so and sends people to Instagram.
+// manages it, how to claim it or have it removed. An unclaimed page says so and sends people to Instagram: its
+// animals are here only if the shelter lets us read its posts (`checkedAt` says we do).
 
 const pages = new Map<string, { shelter: ShelterPage; pets: PetSummary[] }>();
 const missing = new Set<string>();
@@ -55,7 +56,7 @@ function page(s: ShelterPage, pets: PetSummary[]): Raw {
         <span class="shelter__mark" aria-hidden="true">${icon(House, 22)}</span>
         <div>
           <h1 class="page-title page-title--long" id="shelter-title" tabindex="-1" data-focus>${s.name}</h1>
-          <p class="shelter-page__place">${icon(MapPin, 16)}<span>${s.place.name}, ${s.place.municipality}</span></p>
+          <p class="shelter-page__place">${icon(MapPin, 16)}<span>${areaText(s.place)}</span></p>
         </div>
         ${shelterChip(s.status)}
       </header>
@@ -65,7 +66,8 @@ function page(s: ShelterPage, pets: PetSummary[]): Raw {
         <h2 class="section-title" id="shelter-pets">${t('shelter.pets')}</h2>
         ${pets.length
           ? html`<ul class="results">${pets.map((p) => petRow(placePet(p), false))}</ul>`
-          : html`<p class="passed__empty">${t(unclaimed ? 'shelter.petsNoneUnclaimed' : 'shelter.petsNone')}</p>`}
+          : html`<p class="passed__empty">${unclaimed ? t(s.checkedAt ? 'shelter.petsNoneUnclaimed' : 'shelter.petsElsewhere', { name: s.name }) : t('shelter.petsNone')}</p>
+              ${unclaimed && validHandle(s.instagram) ? html`<a class="button button--outline" href="https://instagram.com/${s.instagram}" target="_blank" rel="noopener noreferrer">${icon(AtSign, 18)}${t('shelter.seeInstagram')}</a>` : ''}`}
       </section>
       ${unclaimed || claimApproved(s.id) ? html`<div class="shelter-page__claim" data-claim-box="${s.id}"></div>` : ''}
       ${unclaimed

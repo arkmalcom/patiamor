@@ -221,9 +221,9 @@ INSERT OR IGNORE INTO users (id, email, name, is_admin) VALUES ('seed-feed-admin
 INSERT OR IGNORE INTO shelters (id, slug, name, description, place_id, website, status) VALUES
   ('seed-huellas-sol', 'huellas-del-sol-ejemplo', 'Huellas del Sol (ejemplo)', 'Rescate de perritos en el Gran Santo Domingo 🐾 Cuenta de ejemplo: no existe.', 'los-mina-sur-santo-domingo', 'https://huellas-sol.ejemplo.do', 'unclaimed'),
   ('seed-patas-nube', 'patas-de-nube-ejemplo', 'Patas de Nube (ejemplo)', 'Gatos y perros sin hogar en Santiago 🐱🐕 Cuenta de ejemplo: no existe.', 'los-jardines-santiago', NULL, 'unclaimed');
-INSERT OR IGNORE INTO shelter_feeds (shelter_id, handle, note, added_by) VALUES
-  ('seed-huellas-sol', 'huellas.sol.ejemplo', 'Cuenta de ejemplo.', 'seed-feed-admin'),
-  ('seed-patas-nube', 'patas.nube.ejemplo', 'Cuenta de ejemplo.', 'seed-feed-admin');
+INSERT OR IGNORE INTO shelter_feeds (shelter_id, handle, status, note, added_by) VALUES
+  ('seed-huellas-sol', 'huellas.sol.ejemplo', 'active', 'Cuenta de ejemplo.', 'seed-feed-admin'),
+  ('seed-patas-nube', 'patas.nube.ejemplo', 'active', 'Cuenta de ejemplo.', 'seed-feed-admin');
 INSERT OR IGNORE INTO pets (id, species, listed_by, shelter_id, place_id, name, sex, birth_date, birth_date_estimated, size, energy, good_with_kids, good_with_dogs, good_with_cats,
   vaccinated, sterilized, dewormed, story, needs, status, published_at, source_url, source_at, updated_at) VALUES
   ('seed-imp-luna', 'perro', 'seed-feed-admin', 'seed-huellas-sol', 'gazcue-distrito-nacional', 'Luna', 'hembra', date('now', '-2 years'), 1, 'mediano', NULL, 1, 1, NULL, 1, 0, 1,

@@ -31,14 +31,14 @@ export function fakeDeps(readings: Record<string, Reading | Error> = {}, photos 
 export { AllowanceSpent };
 
 let n = 0;
-/** An unclaimed shelter with an active feed that has never been checked. */
+/** An unclaimed shelter whose Instagram may be read (unless `feed` says otherwise) and has never been checked. */
 export async function unclaimed(over: { status?: string; feed?: string; handle?: string } = {}) {
   const adder = await signIn();
   const id = `un-${++n}-${crypto.randomUUID().slice(0, 6)}`;
   const handle = over.handle ?? `cuenta${n}.${crypto.randomUUID().slice(0, 6)}.ejemplo`;
   await env.DB.prepare('DELETE FROM shelter_feeds WHERE handle = ?').bind(handle).run(); // the made-up accounts are shared by every test
   await env.DB.prepare("INSERT INTO shelters (id, slug, name, description, place_id, status) VALUES (?, ?, ?, 'Su descripción.', 'gazcue-distrito-nacional', ?)").bind(id, id, `Refugio ${id}`, over.status ?? 'unclaimed').run();
-  await env.DB.prepare('INSERT INTO shelter_feeds (shelter_id, handle, status, added_by) VALUES (?, ?, ?, ?)').bind(id, handle, over.feed ?? 'active', adder.id).run();
+  await env.DB.prepare('INSERT INTO shelter_feeds (shelter_id, handle, status, added_by) VALUES (?, ?, ?, ?)').bind(id, handle, over.feed ?? 'active', over.feed === 'no_permission' ? null : adder.id).run();
   return { id, handle, adder };
 }
 

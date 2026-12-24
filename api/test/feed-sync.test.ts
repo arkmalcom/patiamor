@@ -288,15 +288,18 @@ describe('limits and failures', () => {
 });
 
 describe('which feeds are read', () => {
-  it('skips paused and removed feeds, and shelters that are not unclaimed or verified', async () => {
+  it('skips shelters that have not said yes, paused and removed feeds, and shelters that are not unclaimed or verified', async () => {
+    const silent = await unclaimed({ feed: 'no_permission' });
     const paused = await unclaimed({ feed: 'paused' });
     const removed = await unclaimed({ feed: 'removed' });
     const suspended = await unclaimed({ status: 'suspended' });
-    for (const s of [paused, removed, suspended]) await env.DB.prepare("INSERT INTO feed_posts (id, shelter_id, url, posted_at, caption_hash, caption, state) VALUES (?, ?, 'u', ?, 'h', 'Luna', 'new')").bind(`w-${s.id}`, s.id, daysAgo(1)).run();
+    for (const s of [silent, paused, removed, suspended]) await env.DB.prepare("INSERT INTO feed_posts (id, shelter_id, url, posted_at, caption_hash, caption, state) VALUES (?, ?, 'u', ?, 'h', 'Luna', 'new')").bind(`w-${s.id}`, s.id, daysAgo(1)).run();
     const deps = fakeDeps({ Luna: reading() });
-    await readWaiting(env, 10, deps);
-    expect(deps.reads).toEqual([]);
-    for (const s of [paused, removed, suspended]) expect((await feedRow(s.id)).checked_at).toBeNull();
+    let step = '';
+    for (let i = 0; i < 100 && step !== 'idle'; i++) step = await feedStep(env, deps); // everything there is to do
+    expect(step).toBe('idle');
+    expect(deps.reads).not.toContain('Luna');
+    for (const s of [silent, paused, removed, suspended]) expect((await feedRow(s.id)).checked_at).toBeNull();
   });
 
   it('production without a token reads nothing and does not touch the database', async () => {

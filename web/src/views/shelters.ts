@@ -1,11 +1,11 @@
 import { AtSign, BadgeCheck, House, MapPin, Search as SearchIcon, X } from 'lucide';
 import { api, type ShelterListItem } from '../api';
 import { $, html, icon, mount, type Raw } from '../dom';
-import { t } from '../i18n';
+import { areaText, t } from '../i18n';
 import { fold } from '../search';
 import { setPage, titled } from '../seo';
 
-// /refugios: every shelter whose animals are here, claimed or not, with a way to find one by name or place.
+// /refugios: every shelter, claimed or not, with a way to find one by name or place.
 // The list is short (one row per shelter), so it loads once and the search filters it on the phone.
 
 let list: ShelterListItem[] | null = null;
@@ -22,7 +22,8 @@ export const shelterChip = (s: 'verified' | 'unclaimed'): Raw =>
     ? html`<span class="status-chip status-chip--verified">${icon(BadgeCheck, 16)}${t('shelters.claimed')}</span>`
     : html`<span class="status-chip status-chip--unclaimed">${icon(AtSign, 16)}${t('shelters.unclaimed')}</span>`;
 
-const animalsText = (n: number) => t(n === 0 ? 'shelters.animals.none' : n === 1 ? 'shelters.animals.one' : 'shelters.animals.many', { n });
+const animalsText = ({ animals: n, status }: ShelterListItem) =>
+  t(n === 1 ? 'shelters.animals.one' : n ? 'shelters.animals.many' : status === 'unclaimed' ? 'shelters.animals.elsewhere' : 'shelters.animals.none', { n });
 
 function row(s: ShelterListItem): Raw {
   return html`
@@ -31,8 +32,8 @@ function row(s: ShelterListItem): Raw {
         <span class="shelter__mark" aria-hidden="true">${icon(House, 22)}</span>
         <span class="result__text">
           <strong class="result__name">${s.name}</strong>
-          <span class="result__where">${icon(MapPin, 15)}<span>${s.place.name}, ${s.place.municipality}</span></span>
-          <span class="shelter-row__meta">${shelterChip(s.status)}<span class="shelter-row__count">${animalsText(s.animals)}</span></span>
+          <span class="result__where">${icon(MapPin, 15)}<span>${areaText(s.place)}</span></span>
+          <span class="shelter-row__meta">${shelterChip(s.status)}<span class="shelter-row__count">${animalsText(s)}</span></span>
         </span>
       </a>
     </li>`;

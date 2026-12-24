@@ -1186,7 +1186,7 @@ html.sheet-open { overflow: hidden; }
 .passed__text { display: grid; gap: 2px; min-width: 0; }
 .passed__name { font-family: var(--font-display); font-weight: 400; font-size: var(--title-s); line-height: 1.1; }
 .passed__actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; }
-.passed__empty { padding: 20px; font-weight: 700; }
+.passed__empty { padding: 20px; font-weight: 700; text-wrap: pretty; }
 
 /* The end of a profile: the one place to commit. */
 .ready { padding: 20px; background: var(--hill-far); border-radius: var(--r-l); outline: none; }
@@ -2028,7 +2028,7 @@ html[data-route='profile'] .toast-region { bottom: calc(96px + env(safe-area-ins
 .rules .button { justify-self: start; }
 
 /* The privacy policy and the terms (/privacidad, /terminos), and the links to them. */
-.legal__text { display: grid; gap: 12px; line-height: 1.6; padding: 22px 22px 24px; }
+.legal__text { display: grid; gap: 12px; line-height: 1.6; padding: 22px 22px 24px; text-wrap: pretty; }
 .legal__text h2 { font-family: var(--font-display); font-weight: 400; font-size: var(--title-s); line-height: 1.25; margin-top: 14px; text-wrap: balance; }
 .legal__text h2:first-child { margin-top: 0; }
 .legal__text ul { display: grid; gap: 8px; padding-left: 22px; margin: 0; }
@@ -2159,8 +2159,10 @@ html[data-route='profile'] .toast-region { bottom: calc(96px + env(safe-area-ins
 .shelter-page__note .text-button { margin: -6px -2px; } /* its padding, so it sits like the rest of the text */
 .shelter-page__facts dt { display: flex; align-items: flex-start; gap: 6px; }
 .shelter-page__facts dt .icon { flex: none; margin-top: 3px; }
+.shelter-page__facts > div:last-child { padding-bottom: 0; border-bottom: 0; }
 .shelter-page .donation { padding: 16px 18px; border-top: 0; }
 .shelter-page section[aria-labelledby='shelter-pets'] { display: grid; gap: 12px; }
+.shelter-page section[aria-labelledby='shelter-pets'] > .button { justify-self: start; }
 .shelter-page__leave { margin: 4px 0 0; font-size: var(--text-s); color: var(--ink-2); text-wrap: pretty; }
 .shelter-page__leave a { color: var(--anil); font-weight: 700; overflow-wrap: anywhere; }
 
@@ -2190,9 +2192,11 @@ html[data-route='profile'] .toast-region { bottom: calc(96px + env(safe-area-ins
 }
 .feed-review__caption:focus-visible { outline: 3px solid var(--anil); outline-offset: 3px; }
 .feed-review .portal-decide__actions { align-items: center; }
+.feeds .portal-card__place { display: block; overflow-wrap: anywhere; }
 .feed-account .portal-card__name a { text-decoration-color: var(--rule-strong); text-decoration-thickness: 1.5px; }
 .feed-account__news, .feed-account__note { font-size: var(--text-s); color: var(--ink-2); overflow-wrap: anywhere; }
 .feeds__add { margin-top: 8px; }
+.feeds__silent > .portal-list { margin-top: 12px; }
 
 /* In the portal: the switch for reading the shelter's Instagram, and where an animal came from. */
 .feed-toggle { display: grid; gap: 6px; padding: 14px 16px; }

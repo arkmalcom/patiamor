@@ -142,35 +142,68 @@ describe('who can look after one', () => {
 
   it('answers 404 to anyone who is not an admin on every admin route of the feeds', async () => {
     const user = await signIn();
-    for (const [method, path] of [['GET', '/api/admin/feeds'], ['POST', '/api/admin/feeds'], ['PUT', '/api/admin/feeds/x'], ['POST', '/api/admin/feeds/x/check'], ['POST', '/api/admin/feeds/x/remove'], ['POST', '/api/admin/posts/x/publish'], ['POST', '/api/admin/posts/x/discard'], ['POST', '/api/admin/claims/x']])
+    for (const [method, path] of [['GET', '/api/admin/feeds'], ['POST', '/api/admin/feeds'], ['PUT', '/api/admin/feeds/x'], ['POST', '/api/admin/feeds/x/check'], ['POST', '/api/admin/feeds/x/remove'], ['POST', '/api/admin/posts/x/publish'], ['POST', '/api/admin/posts/x/discard'], ['POST', '/api/admin/claims/x'], ['POST', '/api/admin/accounts/x/confirm']])
       expect((await api(path, { method, cookie: user.cookie, ...(method === 'GET' ? {} : { body: {} }) })).status, `${method} ${path}`).toBe(404);
     expect((await api('/api/admin/feeds')).status).toBe(404);
   });
 });
 
 describe('the admin console for feeds', () => {
-  it('adds an account as a new unclaimed shelter made from its name and bio, and refuses repeats and bad input', async () => {
+  const PLACE = 'gazcue-distrito-nacional';
+
+  it('adds a shelter it may not read yet: its page and its Instagram link are there, its posts are not', async () => {
     const { cookie } = await signIn({ admin: true });
     const add = (body: Record<string, unknown>) => api('/api/admin/feeds', { method: 'POST', cookie, body });
-    expect((await add({ handle: 'no es un handle!', placeId: 'gazcue-distrito-nacional' })).json).toEqual({ error: 'invalid_handle' });
-    expect((await add({ handle: 'casa.palma.ejemplo', placeId: 'no-existe' })).json).toEqual({ error: 'invalid_place' });
-    expect((await add({ handle: 'nadie.existe.ejemplo', placeId: 'gazcue-distrito-nacional' })).json).toEqual({ error: 'account_not_found' });
-    const made = await add({ handle: '@Casa.Palma.Ejemplo', placeId: 'gazcue-distrito-nacional', note: 'Dieron permiso por mensaje.' });
+    expect((await add({ handle: 'no es un handle!', name: 'Casa Sin Permiso', placeId: PLACE })).json).toEqual({ error: 'invalid_handle' });
+    expect((await add({ handle: 'sin.permiso.ejemplo', placeId: PLACE })).json).toEqual({ error: 'invalid_name' });
+    expect((await add({ handle: 'sin.permiso.ejemplo', name: 'Casa Sin Permiso', placeId: 'no-existe' })).json).toEqual({ error: 'invalid_place' });
+    const made = await add({ handle: 'https://www.instagram.com/Sin.Permiso.Ejemplo/', name: 'Casa Sin Permiso', placeId: PLACE });
     expect(made.status).toBe(201);
-    expect(made.json.feed).toMatchObject({ handle: 'casa.palma.ejemplo', name: 'Casa de la Palma (ejemplo)', shelterStatus: 'unclaimed', status: 'active', note: 'Dieron permiso por mensaje.', checkedAt: null, published: 0, review: 0, waiting: 0 });
-    expect((await add({ handle: 'https://www.instagram.com/casa.palma.ejemplo/', placeId: 'gazcue-distrito-nacional' })).json).toEqual({ error: 'already_added' });
-    const id = made.json.feed.shelterId;
-    expect((await api(`/api/shelters/${made.json.feed.slug}`)).json.shelter).toMatchObject({ status: 'unclaimed', description: expect.stringContaining('San Cristóbal') });
-    // The bio's phone number is not copied into the page: it would send people to call a shelter nobody here has checked.
-    expect((await api(`/api/shelters/${made.json.feed.slug}`)).json.shelter.description).not.toMatch(/809|Escríbenos/);
-    // It can be paused and resumed, and checked now: the made-up feed has two posts to read.
-    expect((await api(`/api/admin/feeds/${id}`, { method: 'PUT', cookie, body: { status: 'paused' } })).json.feed.status).toBe('paused');
+    expect(made.json.feed).toMatchObject({ handle: 'sin.permiso.ejemplo', name: 'Casa Sin Permiso', shelterStatus: 'unclaimed', status: 'no_permission', checkedAt: null });
+    expect((await add({ handle: '@sin.permiso.ejemplo', name: 'Otra vez', placeId: PLACE })).json).toEqual({ error: 'already_added' });
+
+    const { shelterId: id, slug } = made.json.feed;
+    expect((await api(`/api/shelters/${slug}`)).json).toMatchObject({ shelter: { status: 'unclaimed', instagram: 'sin.permiso.ejemplo', checkedAt: null }, pets: [] });
     expect((await api(`/api/admin/feeds/${id}/check`, { method: 'POST', cookie, body: {} })).json).toEqual({ error: 'not_active' });
-    await api(`/api/admin/feeds/${id}`, { method: 'PUT', cookie, body: { status: 'active' } });
+    expect((await api(`/api/admin/feeds/${id}`, { method: 'PUT', cookie, body: { status: 'paused' } })).json).toEqual({ error: 'not_active' });
+  });
+
+  it('starts reading only with a note of who said yes, and keeps a record of it', async () => {
+    const { cookie, id: adminId } = await signIn({ admin: true });
+    const s = await unclaimed({ feed: 'no_permission' });
+    const put = (body: Record<string, unknown>) => api(`/api/admin/feeds/${s.id}`, { method: 'PUT', cookie, body });
+    expect((await put({ status: 'active' })).json).toEqual({ error: 'note_required' });
+    expect((await put({ status: 'active', note: '  ' })).json).toEqual({ error: 'note_required' });
+    expect((await put({ note: 'Le escribimos el lunes.' })).json.feed).toMatchObject({ status: 'no_permission', note: 'Le escribimos el lunes.' });
+    expect((await put({ status: 'active' })).json).toEqual({ error: 'note_required' }); // an older note isn't the yes
+    expect((await put({ status: 'active', note: 'Marta dijo que sí por WhatsApp.' })).json.feed).toMatchObject({ status: 'active', note: 'Marta dijo que sí por WhatsApp.' });
+    expect(await env.DB.prepare('SELECT added_by FROM shelter_feeds WHERE shelter_id = ?').bind(s.id).first()).toEqual({ added_by: adminId });
+    expect(await env.DB.prepare("SELECT note FROM admin_actions WHERE subject_id = ? AND action = 'feed.permission'").bind(s.id).first()).toEqual({ note: 'Marta dijo que sí por WhatsApp.' });
+    // Pausing and resuming needs no new yes.
+    expect((await put({ status: 'paused' })).json.feed.status).toBe('paused');
+    expect((await put({ status: 'active' })).json.feed.status).toBe('active');
+  });
+
+  it('adds a shelter that already said yes, and its first check fills the page from its bio', async () => {
+    const { cookie } = await signIn({ admin: true });
+    const add = (body: Record<string, unknown>) => api('/api/admin/feeds', { method: 'POST', cookie, body });
+    const casa = { handle: '@Casa.Palma.Ejemplo', name: 'Casa de la Palma', placeId: PLACE, permitted: true };
+    expect((await add(casa)).json).toEqual({ error: 'note_required' });
+    const made = await add({ ...casa, note: 'Dieron permiso por mensaje.' });
+    expect(made.json.feed).toMatchObject({ handle: 'casa.palma.ejemplo', status: 'active', note: 'Dieron permiso por mensaje.', published: 0, review: 0, waiting: 0 });
+    const { shelterId: id, slug } = made.json.feed;
     const checked = (await api(`/api/admin/feeds/${id}/check`, { method: 'POST', cookie, body: {} })).json;
     expect(checked.found).toBe(2);
+    const { description } = (await api(`/api/shelters/${slug}`)).json.shelter;
+    expect(description).toContain('San Cristóbal');
+    // The bio's phone number is not copied into the page: it would send people to call a shelter nobody here has checked.
+    expect(description).not.toMatch(/809|Escríbenos/);
     expect((await api('/api/admin/feeds', { cookie })).json.feeds.find((f: { shelterId: string }) => f.shelterId === id)).toMatchObject({ checkedAt: expect.any(String) });
-    expect((await env.DB.prepare("SELECT count(*) AS n FROM admin_actions WHERE subject_id = ? AND action LIKE 'feed.%'").bind(id).first<{ n: number }>())!.n).toBeGreaterThanOrEqual(3);
+
+    // What the page already says is never replaced.
+    await env.DB.prepare("UPDATE shelters SET description = 'Lo escribió una persona.' WHERE id = ?").bind(id).run();
+    await api(`/api/admin/feeds/${id}/check`, { method: 'POST', cookie, body: {} });
+    expect(await env.DB.prepare('SELECT description FROM shelters WHERE id = ?').bind(id).first()).toEqual({ description: 'Lo escribió una persona.' });
   });
 
   it('can add an account to a shelter that is already here', async () => {
@@ -201,21 +234,39 @@ describe('the admin console for feeds', () => {
     expect(await env.DB.prepare("SELECT status, description, website FROM shelters WHERE id = ?").bind(s.id).first()).toEqual({ status: 'suspended', description: null, website: null });
     expect(await env.DB.prepare('SELECT status FROM shelter_feeds WHERE shelter_id = ?').bind(s.id).first()).toEqual({ status: 'removed' });
     // The account can't be added again, nor the shelter brought back by an admin's "verify".
-    expect((await api('/api/admin/feeds', { method: 'POST', cookie, body: { handle: s.handle, placeId: 'gazcue-distrito-nacional' } })).json).toEqual({ error: 'removed_by_request' });
+    expect((await api('/api/admin/feeds', { method: 'POST', cookie, body: { handle: s.handle, name: 'Otra vez', placeId: 'gazcue-distrito-nacional' } })).json).toEqual({ error: 'removed_by_request' });
     expect((await api(`/api/admin/shelters/${s.id}/decision`, { method: 'POST', cookie, body: { action: 'verify' } })).json).toEqual({ error: 'removed_by_request' });
     expect((await api(`/api/admin/feeds/${s.id}`, { method: 'PUT', cookie, body: { status: 'active' } })).status).toBe(409);
   });
 
-  it('refuses to remove a shelter that is claimed: its owner pauses its own feed', async () => {
+  it('refuses to remove a shelter that is claimed', async () => {
     const { cookie } = await signIn({ admin: true });
     const verified = await unclaimed({ status: 'verified' });
     expect((await api(`/api/admin/feeds/${verified.id}/remove`, { method: 'POST', cookie, body: {} })).json).toEqual({ error: 'claimed' });
+  });
+});
+
+describe("the owner's switch for reading their Instagram", () => {
+  it('on is the yes; off takes it back, forgets the posts nobody read, and an admin needs a new yes', async () => {
+    const s = await unclaimed({ status: 'verified', feed: 'no_permission' });
     const owner = await signIn();
-    await env.DB.prepare("INSERT INTO shelter_members (shelter_id, user_id, role) VALUES (?, ?, 'owner')").bind(verified.id, owner.id).run();
-    expect((await api(`/api/portal/shelters/${verified.id}/feed`, { method: 'PUT', cookie: owner.cookie, body: { active: false } })).json.feed).toMatchObject({ status: 'paused' });
-    expect((await api(`/api/portal/shelters/${verified.id}/feed`, { method: 'PUT', cookie: owner.cookie, body: { active: true } })).json.feed).toMatchObject({ status: 'active' });
-    expect((await api(`/api/portal/shelters/${verified.id}/feed`, { method: 'PUT', cookie: owner.cookie, body: { active: 'si' } })).status).toBe(400);
-    const none = await signIn();
-    await env.DB.prepare("INSERT INTO shelter_members (shelter_id, user_id, role) VALUES ('seed-no-feed-' || ?1, ?1, 'owner')").bind(none.id).run().catch(() => {});
+    await env.DB.prepare("INSERT INTO shelter_members (shelter_id, user_id, role) VALUES (?, ?, 'owner')").bind(s.id, owner.id).run();
+    const set = (active: unknown) => api(`/api/portal/shelters/${s.id}/feed`, { method: 'PUT', cookie: owner.cookie, body: { active } });
+    expect((await set('si')).status).toBe(400);
+    expect((await set(false)).json.feed.status).toBe('no_permission');
+    expect((await set(true)).json.feed.status).toBe('active');
+    expect(await env.DB.prepare('SELECT added_by FROM shelter_feeds WHERE shelter_id = ?').bind(s.id).first()).toEqual({ added_by: owner.id });
+
+    const animal = await imported(s, 'Ya Publicada');
+    const add = (id: string, state: string, pet: string | null) =>
+      env.DB.prepare("INSERT INTO feed_posts (id, shelter_id, url, posted_at, caption, caption_hash, state, pet_id) VALUES (?, ?, 'u', '2026-12-01T00:00:00Z', 'Un texto', 'h', ?, ?)").bind(id, s.id, state, pet).run();
+    await add(`waits-${s.id}`, 'new', null);
+    await add(`shown-${s.id}`, 'published', animal);
+    expect((await set(false)).json.feed.status).toBe('no_permission');
+    expect((await env.DB.prepare('SELECT id FROM feed_posts WHERE shelter_id = ?').bind(s.id).all()).results).toEqual([{ id: `shown-${s.id}` }]);
+    expect((await api(`/api/shelters/${s.id}`)).json.pets).toHaveLength(1);
+
+    const admin = await signIn({ admin: true });
+    expect((await api(`/api/admin/feeds/${s.id}`, { method: 'PUT', cookie: admin.cookie, body: { status: 'active' } })).json).toEqual({ error: 'note_required' });
   });
 });

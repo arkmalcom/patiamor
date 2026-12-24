@@ -1,12 +1,13 @@
 import { isoIn, nowIso, sha256 } from '../auth/crypto';
 import type { Env } from '../env';
 import { STORAGE_MAX } from '../photos';
+import { links as webLinks } from '../portal';
 import { makeImage, type Made } from './images';
 import { judge, nameFor, placeFor, storyFrom } from './listing';
 import { readInstagram } from './instagram';
 import { AllowanceSpent, readPost, type Reading } from './read';
 import { readSample } from './sample';
-import { FeedError, type FeedPost, type ReadFeed } from './source';
+import { FeedError, type FeedPage, type FeedPost, type ReadFeed } from './source';
 
 // The feeds' work (docs/aggregator.md, "How it works"). index.ts runs `feedStep` every 5 minutes, and each run does
 // one small thing, because a free-plan run gets 10 ms of CPU and 50 subrequests: read one post that waits, or
@@ -89,10 +90,12 @@ export async function checkFeed(env: Env, feed: { shelter_id: string; handle: st
     .first<{ n: number; listed: string | null }>();
   const until = kept?.n ? (kept.listed ?? nowIso()) : horizon;
   const seen: FeedPost[] = [];
+  let account: FeedPage['account'] | null = null;
   let after: string | null = null;
   try {
     for (let page = 0; page < PAGES; page++) {
       const got: Awaited<ReturnType<ReadFeed>> = await source(env, feed.handle, { after });
+      account ??= got.account;
       seen.push(...got.posts);
       after = got.next;
       if (!after || got.posts.some((p) => p.postedAt <= until)) break;
@@ -152,6 +155,16 @@ export async function checkFeed(env: Env, feed: { shelter_id: string; handle: st
     db.prepare('UPDATE shelter_feeds SET last_error = NULL WHERE shelter_id = ?').bind(feed.shelter_id),
   ]);
   if (gone.length) await postsGone(env, gone);
+  // An unclaimed page that says nothing about the shelter takes it from the account (its bio without phones or links).
+  const about = storyFrom(account?.bio ?? '').slice(0, 600) || null;
+  const website = webLinks([account?.website])[0] ?? null;
+  await db
+    .prepare(
+      `UPDATE shelters SET description = coalesce(description, ?1), website = coalesce(website, ?2), updated_at = ?3
+        WHERE id = ?4 AND status = 'unclaimed' AND ((description IS NULL AND ?1 IS NOT NULL) OR (website IS NULL AND ?2 IS NOT NULL))`,
+    )
+    .bind(about, website, nowIso(), feed.shelter_id)
+    .run();
   return fresh.filter((f) => f.state === 'new').length;
 }
 

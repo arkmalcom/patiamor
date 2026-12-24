@@ -6,6 +6,7 @@ import { isEmail, normalizeEmail, userForEmail } from './auth/users';
 import type { BulkRow } from './bulk';
 import { forgetCatalogVersion } from './cache';
 import { runDigest } from './digest';
+import { ACCOUNTS_WAIT } from './donations';
 import type { AppContext } from './env';
 import { placeById } from './places';
 import { loadKnown, lookAlikes } from './owners';
@@ -48,8 +49,8 @@ admin.get('/summary', async (c) => {
     db.prepare("SELECT count(*) AS n FROM bulk_requests WHERE status = 'pending'"),
     db.prepare(`SELECT count(*) AS n FROM (${PAUSED_SQL})`),
     db.prepare(`SELECT count(*) AS n FROM pets WHERE ${underReview()}`),
-    // Imported animals waiting for a person (feeds/), and claims of unclaimed shelters waiting for an admin.
-    db.prepare("SELECT (SELECT count(*) FROM feed_posts WHERE state = 'review') + (SELECT count(*) FROM shelter_claims WHERE status = 'review') AS n"),
+    // Imported animals waiting for a person (feeds/), claims waiting for an admin, and bank accounts to confirm.
+    db.prepare(`SELECT (SELECT count(*) FROM feed_posts WHERE state = 'review') + (SELECT count(*) FROM shelter_claims WHERE status = 'review') + (SELECT count(*) FROM shelters s WHERE ${ACCOUNTS_WAIT}) AS n`),
   ]);
   return c.json({ shelters: shelters.results[0].n, owners: owners.results[0].n, bulk: bulk.results[0].n, paused: paused.results[0].n, reports: reported.results[0].n, feeds: feeds.results[0].n });
 });

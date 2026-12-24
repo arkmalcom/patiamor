@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { isoIn, nowIso } from '../auth/crypto';
-import { hasEmailBudget, sendClaimAdminEmail } from '../auth/email';
+import { hasEmailBudget, sendClaimAdminEmail, type ClaimNews } from '../auth/email';
 import { appOrigin } from '../auth/routes';
 import { forgetCatalogVersion } from '../cache';
 import type { AppContext, Env } from '../env';
@@ -11,7 +11,8 @@ import { feedSource } from './sync';
 // "¿Es tu refugio? Reclámalo" (docs/aggregator.md): someone asks to manage an unclaimed shelter. They put a code
 // in the shelter's Instagram bio for a moment and we read it; if they can't, an admin decides from a phone number
 // and a few words. Either way the shelter becomes verified and the person its owner, as when an admin registers a
-// shelter for someone.
+// shelter for someone. After a claim with only the code, though, the shelter's bank accounts stay hidden until an
+// admin confirms them (donations_held): a code proves who can edit an Instagram today, not whose money it is.
 
 const CODE_DAYS = 7;
 const CHECKS_PER_DAY = 10;
@@ -34,7 +35,10 @@ const expired = (r: ClaimRow) => r.created_at < isoIn(-CODE_DAYS * 86_400_000);
 export async function approveClaim(env: Env, claim: ClaimRow, decidedBy: string | null, note: string | null): Promise<{ shelter: string } | null> {
   const db = env.DB;
   const now = nowIso();
-  const took = await db.prepare("UPDATE shelters SET status = 'verified', verified_at = coalesce(verified_at, ?), updated_at = ? WHERE id = ? AND status = 'unclaimed' RETURNING name").bind(now, now, claim.shelter_id).all<{ name: string }>();
+  const took = await db
+    .prepare("UPDATE shelters SET status = 'verified', verified_at = coalesce(verified_at, ?), donations_held = ?, updated_at = ? WHERE id = ? AND status = 'unclaimed' RETURNING name")
+    .bind(now, decidedBy ? 0 : 1, now, claim.shelter_id)
+    .all<{ name: string }>();
   if (!took.results[0]) return null;
   await db.batch([
     db.prepare("UPDATE shelter_claims SET status = 'approved', decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?").bind(decidedBy, now, note, claim.id),
@@ -47,7 +51,7 @@ export async function approveClaim(env: Env, claim: ClaimRow, decidedBy: string 
 }
 
 /** Tells the admins, within the email budget and a small daily cap (they also see it in the console). */
-export async function tellAdmins(env: Env, o: { who: string; shelter: string; how: 'code' | 'review'; origin: string }) {
+export async function tellAdmins(env: Env, o: { who: string; shelter: string; how: ClaimNews; origin: string }) {
   const db = env.DB;
   const sent = await db.prepare("SELECT count(*) AS n FROM email_log WHERE kind = 'claim_admin' AND created_at > ?").bind(isoIn(-24 * 60 * 60 * 1000)).first<{ n: number }>();
   if ((sent?.n ?? 0) >= ADMIN_EMAILS_PER_DAY || !(await hasEmailBudget(db, 'claim_admin'))) return;

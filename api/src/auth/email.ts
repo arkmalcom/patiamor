@@ -169,19 +169,37 @@ function renderReviewAdmin(o: { who: string; shelter: string; adminUrl: string }
   return { subject: `Revisión de suspensión: ${o.shelter}`, text, html };
 }
 
-/** To the admins: someone took over an unclaimed shelter by putting the code in its Instagram, or asks to and needs a person to decide. */
-function renderClaimAdmin(o: { who: string; shelter: string; how: 'code' | 'review'; adminUrl: string }): Message {
-  const lede = o.how === 'code' ? `${o.who} reclamó «${o.shelter}» poniendo el código en su Instagram.` : `${o.who} pide reclamar «${o.shelter}» y no pudo usar el código en Instagram.`;
-  const more =
-    o.how === 'code'
-      ? 'Ya es su dueño en la app: las solicitudes, las donaciones y lo demás se activaron. Si algo no te cuadra, puedes suspender el refugio desde el portal de administración.'
-      : 'Lee lo que escribió, llámalo si hace falta, y decide si el refugio es suyo.';
+/** Why the admins hear about a claim: it was proved with the code, it needs a person to decide, or a shelter claimed
+ *  with the code gave bank accounts that nobody has confirmed yet. */
+export type ClaimNews = 'code' | 'review' | 'accounts';
+
+function renderClaimAdmin(o: { who: string; shelter: string; how: ClaimNews; adminUrl: string }): Message {
+  const { subject, lede, more, cta } = {
+    code: {
+      subject: `Reclamaron un refugio: ${o.shelter}`,
+      lede: `${o.who} reclamó «${o.shelter}» poniendo el código en su Instagram.`,
+      more: 'Ya es su dueño en la app y recibe las solicitudes. Si añade cuentas de banco, nadie las verá hasta que tú las confirmes. Si algo no te cuadra, puedes suspender el refugio desde el portal de administración.',
+      cta: 'Ver el refugio',
+    },
+    review: {
+      subject: `Solicitud para reclamar un refugio: ${o.shelter}`,
+      lede: `${o.who} pide reclamar «${o.shelter}» y no pudo usar el código en Instagram.`,
+      more: 'Lee lo que escribió, llámalo si hace falta, y decide si el refugio es suyo.',
+      cta: 'Revisar la solicitud',
+    },
+    accounts: {
+      subject: `Cuentas de banco por confirmar: ${o.shelter}`,
+      lede: `${o.who} añadió las cuentas de banco de «${o.shelter}».`,
+      more: 'Reclamó la página con un código, así que nadie las ve todavía. Contacta al refugio por una vía que no venga de la app, confirma que esta persona es de su equipo y que las cuentas son suyas, y muéstralas desde el portal de administración.',
+      cta: 'Ver las cuentas',
+    },
+  }[o.how];
   const text = [lede, '', more, '', `Ver: ${o.adminUrl}`].join('\n');
   const html = shell(`
       <tr><td style="padding:0 28px 8px;font-size:18px;line-height:1.4;font-weight:bold">${escape(lede)}</td></tr>
       <tr><td style="padding:8px 28px;font-size:16px;line-height:1.5">${escape(more)}</td></tr>
-      <tr><td style="padding:16px 28px 28px">${button(o.adminUrl, o.how === 'code' ? 'Ver el refugio' : 'Revisar la solicitud')}</td></tr>`);
-  return { subject: o.how === 'code' ? `Reclamaron un refugio: ${o.shelter}` : `Solicitud para reclamar un refugio: ${o.shelter}`, text, html };
+      <tr><td style="padding:16px 28px 28px">${button(o.adminUrl, cta)}</td></tr>`);
+  return { subject, text, html };
 }
 
 /** To the person, when an admin has decided on their claim of an unclaimed shelter. */
@@ -404,7 +422,7 @@ export const sendClosedEmail = (env: Env, to: string, o: { notices: ClosedNotice
 export const sendAvailableEmail = (env: Env, to: string, o: { pets: { name: string; url: string }[] }) =>
   send(env, 'available', to, renderAvailable(o), `pets=${o.pets.map((p) => p.name).join('|')}`);
 
-export const sendClaimAdminEmail = (env: Env, to: string, o: { who: string; shelter: string; how: 'code' | 'review'; adminUrl: string }) =>
+export const sendClaimAdminEmail = (env: Env, to: string, o: { who: string; shelter: string; how: ClaimNews; adminUrl: string }) =>
   send(env, 'claim_admin', to, renderClaimAdmin(o), `who=${o.who} shelter=${o.shelter} how=${o.how}`);
 
 export const sendClaimDecisionEmail = (env: Env, to: string, o: { shelter: string; decision: BulkDecision; note: string | null; portalUrl: string }) =>

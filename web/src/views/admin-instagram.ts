@@ -1,5 +1,5 @@
-import { AtSign, CircleAlert, CirclePause, Eye, ExternalLink, Plus, RefreshCw, UserCheck } from 'lucide';
-import { api, ApiError, type AdminClaim, type AdminFeed, type AdminPost, type FeedAdd, type FeedProblem } from '../api';
+import { AtSign, CircleAlert, CirclePause, Eye, ExternalLink, Landmark, Plus, RefreshCw, UserCheck } from 'lucide';
+import { api, ApiError, type AdminAccounts, type AdminClaim, type AdminFeed, type AdminPost, type FeedAdd, type FeedProblem } from '../api';
 import { frameFor, type PetSummary, type Place } from '../data';
 import { $, $$, html, icon, mount, type Raw } from '../dom';
 import { ago, failText, formatDate, t, type Key } from '../i18n';
@@ -11,11 +11,13 @@ import { bindPlacePick, placePick } from '../ui/place-pick';
 import { closeSheet, openSheet } from '../ui/sheet';
 import { toast } from '../ui/toast';
 import { adminNav, emailParts, type AdminCounts } from './portal';
+import { accountList, bindCopyAccounts } from './profile';
 
 // /refugio/admin/instagram: what the reading of shelters' Instagram posts needs from a person. In the order
-// it matters: problems that stop it, animals to look at, claims to decide, and the accounts themselves.
+// it matters: problems that stop it, animals to look at, claims to decide, bank accounts to confirm (only when
+// there are any), and the Instagram accounts themselves, read only once their shelter says yes.
 
-const ADD_ERRORS = ['invalid_handle', 'invalid_place', 'already_added', 'removed_by_request', 'account_not_found', 'not_configured', 'instagram_unavailable'];
+const ADD_ERRORS = ['invalid_handle', 'invalid_name', 'invalid_place', 'note_required', 'already_added', 'removed_by_request'];
 
 /** The feed's state in one word, with a shape: reading, paused, or failing. */
 function feedChip(f: AdminFeed): Raw {
@@ -103,6 +105,25 @@ function claimCard(c: AdminClaim): Raw {
     </li>`;
 }
 
+function bankCard(a: AdminAccounts): Raw {
+  return html`
+    <li class="portal-card">
+      <div class="portal-card__head">
+        <span class="shelter__mark" aria-hidden="true">${icon(Landmark, 22)}</span>
+        <div>
+          <h3 class="portal-card__name"><a href="/refugios/${encodeURIComponent(a.shelter.slug)}">${a.shelter.name}</a></h3>
+          <span class="portal-card__place">${a.who.name ?? ''} <a href="mailto:${a.who.email}">${emailParts(a.who.email)}</a></span>
+        </div>
+      </div>
+      <p>${t('feeds.bank.check', { who: a.who.name ?? a.who.email })}</p>
+      ${accountList(a.donation)}
+      <div class="portal-decide__actions">
+        <button class="button button--primary button--small" type="button" data-bank="${a.shelter.id}">${t('feeds.bank.confirm')}</button>
+        <a class="button button--ghost button--small" href="/refugio/admin/refugios?estado=verified">${t('feeds.bank.suspend')}</a>
+      </div>
+    </li>`;
+}
+
 /** "Revisada hace 5 minutos · 3 publicados · 1 por revisar", leaving out what's zero. */
 const feedNews = (f: AdminFeed) =>
   [
@@ -115,22 +136,25 @@ const feedNews = (f: AdminFeed) =>
     .join(' · ');
 
 function feedCard(f: AdminFeed): Raw {
+  const silent = f.status === 'no_permission';
   return html`
-    <li class="portal-card feed-account" id="feed-${f.shelterId}">
+    <li class="portal-card feed-account" id="feed-${f.shelterId}" tabindex="-1">
       <div class="portal-card__head">
         <span class="shelter__mark" aria-hidden="true">${icon(AtSign, 22)}</span>
         <div>
-          <h3 class="portal-card__name"><a href="/refugios/${encodeURIComponent(f.slug)}">${f.name}</a></h3>
+          <h4 class="portal-card__name"><a href="/refugios/${encodeURIComponent(f.slug)}">${f.name}</a></h4>
           <span class="portal-card__place"><a href="https://instagram.com/${f.handle}" target="_blank" rel="noopener noreferrer">@${f.handle}</a>${f.place ? ` · ${f.place}` : ''}</span>
         </div>
-        ${feedChip(f)}
+        ${silent ? '' : feedChip(f)}
       </div>
-      <p class="feed-account__news">${feedNews(f)}</p>
+      ${silent ? '' : html`<p class="feed-account__news">${feedNews(f)}</p>`}
       ${f.lastError ? html`<p class="portal-card__reason">${f.lastError}</p>` : ''}
       ${f.note ? html`<p class="feed-account__note">${f.note}</p>` : ''}
       <div class="row-actions">
         ${f.status === 'active' ? html`<button class="button button--ghost button--small" type="button" data-check="${f.shelterId}">${icon(RefreshCw, 16)}${t('feeds.accounts.check')}</button>` : ''}
-        <button class="button button--ghost button--small" type="button" data-pause="${f.shelterId}">${t(f.status === 'paused' ? 'feeds.accounts.resume' : 'feeds.accounts.pause')}</button>
+        ${silent
+          ? html`<button class="button button--ghost button--small" type="button" data-permit="${f.shelterId}">${t('feeds.permit.cta')}</button>`
+          : html`<button class="button button--ghost button--small" type="button" data-pause="${f.shelterId}">${t(f.status === 'paused' ? 'feeds.accounts.resume' : 'feeds.accounts.pause')}</button>`}
         ${f.shelterStatus === 'unclaimed' ? html`<button class="button button--ghost button--small button--danger" type="button" data-remove="${f.shelterId}">${t('feeds.accounts.remove')}</button>` : ''}
       </div>
     </li>`;
@@ -145,15 +169,15 @@ const addForm = (): Raw => html`
         <input class="field__input" name="handle" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="31" aria-describedby="feed-handle-hint" />
         <span class="field__hint" id="feed-handle-hint">${t('feeds.add.handleHint')}</span>
       </label>
-      ${placePick(t('feeds.add.place'), t('feeds.add.placeHint'), null)}
       <label class="field">
-        <span class="field__label">${t('feeds.add.name')} <span class="muted">(${t('request.optional')})</span></span>
-        <input class="field__input" name="name" maxlength="80" autocomplete="off" aria-describedby="feed-name-hint" />
-        <span class="field__hint" id="feed-name-hint">${t('feeds.add.nameHint')}</span>
+        <span class="field__label">${t('feeds.add.name')}</span>
+        <input class="field__input" name="name" maxlength="80" autocomplete="off" />
       </label>
+      ${placePick(t('feeds.add.place'), t('feeds.add.placeHint'), null)}
+      <label class="check"><input type="checkbox" name="permitted" /><span>${t('feeds.add.permitted')}</span></label>
       <label class="field">
-        <span class="field__label">${t('feeds.add.note')} <span class="muted">(${t('request.optional')})</span></span>
-        <textarea class="field__input field__input--area" name="note" rows="2" maxlength="300" aria-describedby="feed-note-hint"></textarea>
+        <span class="field__label">${t('feeds.add.note')}</span>
+        <textarea class="field__input field__input--area" name="note" rows="2" maxlength="500" aria-describedby="feed-note-hint"></textarea>
         <span class="field__hint" id="feed-note-hint">${t('feeds.add.noteHint')}</span>
       </label>
       <p class="form-error" role="alert" hidden data-error></p>
@@ -171,7 +195,9 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
   } catch {
     return mount(root, html`<p class="loading-note" role="alert">${t('auth.err.network')}</p>`);
   }
-  const { problem, feeds, review, claims } = data;
+  const { problem, feeds, review, claims, accounts } = data;
+  const read = feeds.filter((f) => f.status !== 'no_permission');
+  const silent = feeds.filter((f) => f.status === 'no_permission');
   const again = (to: string | null = null) => void renderAdminFeeds(root, to);
   // What someone is writing outlives the redraw: a check takes several seconds. A form already sent (it's disabled) starts over.
   const writing = $$<HTMLFormElement>('form', root).filter((f) => !f.querySelector(':disabled'));
@@ -193,14 +219,32 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
           <h2 class="section-title" id="feeds-claims" tabindex="-1">${t('feeds.claims.title')}</h2>
           ${claims.length ? html`<ul class="portal-list">${claims.map(claimCard)}</ul>` : html`<p class="passed__empty">${t('feeds.claims.empty')}</p>`}
         </section>
+        ${accounts.length
+          ? html`<section aria-labelledby="feeds-bank">
+              <h2 class="section-title" id="feeds-bank" tabindex="-1">${t('feeds.bank.title')}</h2>
+              <ul class="portal-list">${accounts.map(bankCard)}</ul>
+            </section>`
+          : ''}
         <section aria-labelledby="feeds-accounts">
           <h2 class="section-title" id="feeds-accounts" tabindex="-1">${t('feeds.accounts.title')}</h2>
-          ${feeds.length ? html`<ul class="portal-list">${feeds.map(feedCard)}</ul>` : html`<p class="passed__empty">${t('feeds.accounts.empty')}</p>`}
+          <h3 class="form-subsection__title">${t('feeds.accounts.reading', { n: read.length })}</h3>
+          ${read.length ? html`<ul class="portal-list">${read.map(feedCard)}</ul>` : html`<p class="passed__empty">${t('feeds.accounts.empty')}</p>`}
+          ${silent.length
+            ? html`<details class="more feeds__silent">
+                <summary><h3 class="form-subsection__title">${t('feeds.accounts.silent', { n: silent.length })}</h3></summary>
+                <p>${t('feeds.accounts.silentNote')}</p>
+                <ul class="portal-list">${silent.map(feedCard)}</ul>
+              </details>`
+            : ''}
           ${addForm()}
         </section>
       </section>`,
   );
-  if (focus) root.querySelector<HTMLElement>(`#${focus}`)?.focus({ preventScroll: true });
+  if (focus) {
+    const target = root.querySelector<HTMLElement>(`#${focus}`);
+    target?.closest('details')?.setAttribute('open', '');
+    target?.focus({ preventScroll: true });
+  }
 
   // Animals to review: publish, or discard (after saying what goes).
   $$<HTMLButtonElement>('[data-publish]', root).forEach((b) =>
@@ -250,7 +294,30 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
     }),
   );
 
-  // Accounts: check now, pause or resume, remove.
+  // Bank accounts an admin has confirmed with the shelter: from now on they show.
+  bindCopyAccounts(root);
+  $$<HTMLButtonElement>('[data-bank]', root).forEach((b) =>
+    b.addEventListener('click', async () => {
+      const name = accounts.find((a) => a.shelter.id === b.dataset.bank)!.shelter.name;
+      b.disabled = true;
+      try {
+        await api.adminConfirmAccounts(b.dataset.bank!);
+        toast(t('feeds.bank.done', { name }));
+        again('feeds-accounts');
+      } catch (err) {
+        b.disabled = false;
+        toast(failText(err));
+      }
+    }),
+  );
+
+  // Accounts: start reading with the shelter's yes, check now, pause or resume, remove.
+  $$<HTMLButtonElement>('[data-permit]', root).forEach((b) =>
+    b.addEventListener('click', () => {
+      const f = feeds.find((x) => x.shelterId === b.dataset.permit)!;
+      askWhoSaidYes(f, b, () => again(`feed-${f.shelterId}`));
+    }),
+  );
   $$<HTMLButtonElement>('[data-check]', root).forEach((b) =>
     b.addEventListener('click', async () => {
       b.disabled = true;
@@ -284,9 +351,10 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
   $$<HTMLButtonElement>('[data-remove]', root).forEach((b) =>
     b.addEventListener('click', () => {
       const f = feeds.find((x) => x.shelterId === b.dataset.remove)!;
-      askFirst(t('feeds.remove.title', { name: f.name }), t('feeds.remove.body', { handle: f.handle, n: f.published + f.review }), t('feeds.remove.confirm'), b, async () => {
+      const n = f.published + f.review;
+      askFirst(t('feeds.remove.title', { name: f.name }), t(n ? 'feeds.remove.body' : 'feeds.remove.bodyNone', { handle: f.handle, n }), t(n ? 'feeds.remove.confirm' : 'feeds.remove.confirmNone'), b, async () => {
         const r = await api.adminRemoveFeed(f.shelterId);
-        toast(t('feeds.remove.done', { name: f.name, n: r.removed }));
+        toast(t(r.removed ? 'feeds.remove.done' : 'feeds.remove.doneNone', { name: f.name, n: r.removed }));
         again('feeds-accounts');
       });
     }),
@@ -306,9 +374,12 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
       error.hidden = false;
     };
     error.hidden = true;
+    const permitted = f.get('permitted') === 'on';
     if (!validHandle(handle)) return fail('invalid_handle');
+    if (!text('name')) return fail('invalid_name');
     if (!picked.place) return fail('invalid_place');
-    const body: FeedAdd = { handle, placeId: picked.place.id, ...(text('name') && { name: text('name') }), ...(text('note') && { note: text('note') }) };
+    if (permitted && !text('note')) return fail('note_required');
+    const body: FeedAdd = { handle, name: text('name'), placeId: picked.place.id, permitted, note: text('note') };
     const fields = $<HTMLFieldSetElement>('fieldset', form);
     fields.disabled = true;
     try {
@@ -326,6 +397,46 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
     const was = writing.find((w) => key(w) === key(f));
     if (was) f.replaceWith(was);
     if (was?.contains(active)) active!.focus({ preventScroll: true });
+  });
+}
+
+/** A shelter's posts are read only after it says yes: this asks who said it, how and when, and keeps that as the note. */
+function askWhoSaidYes(f: AdminFeed, opener: HTMLElement, done: () => void) {
+  const dialog = openSheet(
+    t('feeds.permit.title', { name: f.name }),
+    html`<form class="outcome__form" id="feed-permit" novalidate>
+      <p>${t('feeds.permit.body', { handle: f.handle })}</p>
+      <label class="field">
+        <span class="field__label">${t('feeds.permit.note')}</span>
+        <textarea class="field__input field__input--area" name="note" rows="2" maxlength="500" aria-describedby="feed-permit-hint"></textarea>
+        <span class="field__hint" id="feed-permit-hint">${t('feeds.permit.noteHint')}</span>
+      </label>
+      <p class="form-error" role="alert" hidden data-error></p>
+    </form>`,
+    {
+      onClose: () => opener.isConnected && opener.focus({ preventScroll: true }),
+      footer: html`<button class="button button--ghost" type="button" data-cancel>${t('request.cancel')}</button>
+        <button class="button button--primary" type="submit" form="feed-permit" data-send>${t('feeds.permit.send')}</button>`,
+    },
+  );
+  const error = $('[data-error]', dialog);
+  const send = $<HTMLButtonElement>('[data-send]', dialog);
+  $('[data-cancel]', dialog).addEventListener('click', () => closeSheet());
+  $<HTMLFormElement>('#feed-permit', dialog).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const note = String(new FormData(e.currentTarget as HTMLFormElement).get('note') ?? '').trim();
+    if (!note) return ((error.textContent = t('feeds.add.err.note_required')), (error.hidden = false));
+    send.disabled = true;
+    try {
+      await api.adminSetFeed(f.shelterId, { status: 'active', note });
+      closeSheet();
+      toast(t('feeds.permit.done', { name: f.name }));
+      done();
+    } catch (err) {
+      error.textContent = failText(err);
+      error.hidden = false;
+      send.disabled = false;
+    }
   });
 }
 

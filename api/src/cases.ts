@@ -37,7 +37,7 @@ const TRIM_BATCH = 200;
 
 const FRESH = `k.active_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${STALE_DAYS} days')`;
 /** A shelter whose cases donors may see: verified, a real shelter, with somewhere to give. */
-const SHELTER_OK = `s.status = 'verified' AND s.kind = 'shelter' AND EXISTS (SELECT 1 FROM shelter_donation_accounts a WHERE a.shelter_id = s.id)`;
+const SHELTER_OK = `s.status = 'verified' AND s.kind = 'shelter' AND s.donations_held = 0 AND EXISTS (SELECT 1 FROM shelter_donation_accounts a WHERE a.shelter_id = s.id)`;
 /** Who sees a case: open, with news in the last 60 days, from a shelter as above. `k` is cases, `s` shelters. */
 export const CASE_VISIBLE = `k.status = 'open' AND ${FRESH} AND ${SHELTER_OK}`;
 
@@ -138,7 +138,7 @@ async function ended(db: D1Database, id: string): Promise<{ body: unknown; statu
 
 // ---------- The shelter's side (portal) ----------
 
-export type Access = { role: Role | 'admin'; shelter: { id: string; name: string; status: string; kind: string; accounts: number; phone: string | null } };
+export type Access = { role: Role | 'admin'; shelter: { id: string; name: string; status: string; kind: string; accounts: number; donations_held: number; phone: string | null } };
 
 /** Members of the shelter, or an admin publishing for it. Private listers have no cases (they can't ask for money)
  *  nor lost and found posts (lostfound.ts, which shares this). */
@@ -146,7 +146,7 @@ export async function access(c: C, shelterId: string): Promise<Access | { error:
   const role = (await roleIn(c, shelterId)) ?? (c.get('user')?.is_admin ? ('admin' as const) : null);
   if (!role) return { error: 'not_found', status: 404 };
   const shelter = await c.env.DB.prepare(
-    'SELECT id, name, status, kind, phone, (SELECT count(*) FROM shelter_donation_accounts a WHERE a.shelter_id = shelters.id) AS accounts FROM shelters WHERE id = ?',
+    'SELECT id, name, status, kind, phone, donations_held, (SELECT count(*) FROM shelter_donation_accounts a WHERE a.shelter_id = shelters.id) AS accounts FROM shelters WHERE id = ?',
   )
     .bind(shelterId)
     .first<Access['shelter']>();
@@ -208,6 +208,7 @@ function readCase(b: Record<string, unknown>) {
 /** What a case needs before donors can see it; null when it's ready. */
 function publishProblem(a: Access, story: string, photos: number) {
   if (a.shelter.accounts < 1) return 'no_donation_accounts';
+  if (a.shelter.donations_held) return 'donations_held';
   if (story.length < MIN_STORY) return 'story_required';
   if (photos < 1) return 'photo_required';
   return null;
@@ -240,7 +241,7 @@ const portalCase = (r: CaseRow) => ({
   stale: r.status === 'open' && !!r.active_at && Date.parse(r.active_at) < Date.now() - STALE_DAYS * 86_400_000,
 });
 
-const shelterView = (a: Access) => ({ id: a.shelter.id, name: a.shelter.name, status: a.shelter.status, role: a.role, hasDonation: a.shelter.accounts > 0 });
+const shelterView = (a: Access) => ({ id: a.shelter.id, name: a.shelter.name, status: a.shelter.status, role: a.role, hasDonation: a.shelter.accounts > 0, donationsHeld: !!a.shelter.donations_held });
 
 export const casePortal = new Hono<AppContext>();
 

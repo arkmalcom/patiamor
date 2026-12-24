@@ -88,7 +88,7 @@ export interface AdminOwnerRequest extends OwnerRequest {
   lookAlikes: LookAlike[];
 }
 
-/** `unclaimed`: made from a shelter's Instagram posts, with nobody here to manage it yet. */
+/** `unclaimed`: a page we made for a shelter, with nobody from it to manage it yet. */
 export type ShelterStatus = 'pending' | 'verified' | 'rejected' | 'suspended' | 'unclaimed';
 export type ReferenceKind = 'veterinaria' | 'refugio' | 'otro';
 export interface Reference {
@@ -120,8 +120,10 @@ export interface PortalShelter {
   visitHours?: string | null;
   /** Only in the one-shelter answer (api.shelter). */
   donation?: Donation | null;
-  /** The Instagram account read for this shelter, if any (only in the one-shelter answer). */
-  feed?: { handle: string; status: 'active' | 'paused' | 'removed'; checkedAt: string | null } | null;
+  /** Its accounts wait for an admin to confirm them: the page was claimed with a code. Also only in that answer. */
+  donationsHeld?: boolean;
+  /** Its Instagram account, if we know it, and whether its posts are read (only in the one-shelter answer). */
+  feed?: { handle: string; status: 'no_permission' | 'active' | 'paused' | 'removed'; checkedAt: string | null } | null;
 }
 
 /** What Patiamor needs to verify a shelter. Private: never shown to adopters. */
@@ -363,6 +365,8 @@ export interface CaseShelter {
   status: ShelterStatus;
   role: 'owner' | 'maintainer' | 'admin';
   hasDonation: boolean;
+  /** Its accounts wait for an admin to confirm them. */
+  donationsHeld: boolean;
 }
 /** The shelter's animals a case can be linked to. */
 export type CasePet = { id: string; name: string; species: Species };
@@ -389,7 +393,7 @@ export interface PortalLost extends Omit<LostForm, 'placeId'> {
   updatedAt: string;
   expired: boolean;
 }
-export interface LostShelter extends Omit<CaseShelter, 'hasDonation'> {
+export interface LostShelter extends Omit<CaseShelter, 'hasDonation' | 'donationsHeld'> {
   hasPhone: boolean;
 }
 
@@ -432,7 +436,8 @@ export interface AdminFeed {
   handle: string;
   place: string | null;
   shelterStatus: ShelterStatus;
-  status: 'active' | 'paused';
+  /** 'no_permission': the shelter hasn't said yes to its posts being read. */
+  status: 'no_permission' | 'active' | 'paused';
   note: string | null;
   checkedAt: string | null;
   lastError: string | null;
@@ -456,7 +461,20 @@ export interface AdminClaim {
   about: string;
   createdAt: string;
 }
-export type FeedAdd = { handle: string; placeId: string; name?: string; note?: string } | { handle: string; shelterId: string; note?: string };
+/** A shelter claimed with a code whose bank accounts nobody has confirmed yet. */
+export interface AdminAccounts {
+  shelter: AdminClaim['shelter'];
+  who: { name: string | null; email: string };
+  donation: Donation;
+}
+/** `permitted`: the shelter said yes to its posts being read; the note says who, how and when. */
+export interface FeedAdd {
+  handle: string;
+  name: string;
+  placeId: string;
+  permitted: boolean;
+  note: string;
+}
 
 export class ApiError extends Error {
   readonly code: string;
@@ -616,8 +634,8 @@ export const api = {
   reviewClaim: (id: string, form: { phone: string; about: string }) =>
     call<{ claim: Claim }>(`/api/claims/${encodeURIComponent(id)}/review`, 'POST', { ...form, consent: true }).then((r) => r.claim),
   setFeedActive: (shelterId: string, active: boolean) =>
-    call<{ feed: { handle: string; status: 'active' | 'paused'; checkedAt: string | null } }>(`/api/portal/shelters/${encodeURIComponent(shelterId)}/feed`, 'PUT', { active }).then((r) => r.feed),
-  adminFeeds: () => call<{ problem: FeedProblem; feeds: AdminFeed[]; review: AdminPost[]; claims: AdminClaim[] }>('/api/admin/feeds', 'GET', undefined, true),
+    call<{ feed: NonNullable<PortalShelter['feed']> }>(`/api/portal/shelters/${encodeURIComponent(shelterId)}/feed`, 'PUT', { active }).then((r) => r.feed),
+  adminFeeds: () => call<{ problem: FeedProblem; feeds: AdminFeed[]; review: AdminPost[]; claims: AdminClaim[]; accounts: AdminAccounts[] }>('/api/admin/feeds', 'GET', undefined, true),
   adminAddFeed: (form: FeedAdd) => call<{ feed: AdminFeed }>('/api/admin/feeds', 'POST', form).then((r) => r.feed),
   adminSetFeed: (shelterId: string, change: { status?: 'active' | 'paused'; note?: string }) =>
     call<{ feed: AdminFeed }>(`/api/admin/feeds/${encodeURIComponent(shelterId)}`, 'PUT', change).then((r) => r.feed),
@@ -627,6 +645,7 @@ export const api = {
   adminDiscardPost: (id: string) => call<{ discarded: true }>(`/api/admin/posts/${encodeURIComponent(id)}/discard`, 'POST', {}),
   adminDecideClaim: (id: string, action: 'approve' | 'decline', note?: string) =>
     call<{ claim: Claim }>(`/api/admin/claims/${encodeURIComponent(id)}`, 'POST', { action, note }).then((r) => r.claim),
+  adminConfirmAccounts: (shelterId: string) => call<{ confirmed: true }>(`/api/admin/accounts/${encodeURIComponent(shelterId)}/confirm`, 'POST', {}),
   adminDecision: (id: string, action: 'verify' | 'reject' | 'suspend', reason?: string) =>
     call<{ shelter: { id: string; status: ShelterStatus } }>(`/api/admin/shelters/${encodeURIComponent(id)}/decision`, 'POST', { action, reason }),
 };

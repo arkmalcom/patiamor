@@ -33,7 +33,7 @@ describe('claiming with a code', () => {
     const portal = (await api(`/api/portal/shelters/${s.id}`, { cookie: me.cookie })).json;
     expect(portal.shelter).toMatchObject({ status: 'verified', role: 'owner' });
     expect(portal.application).toBeNull();
-    expect((await api(`/api/portal/shelters/${s.id}/feed`, { method: 'PUT', cookie: me.cookie, body: { active: false } })).json.feed.status).toBe('paused');
+    expect((await api(`/api/portal/shelters/${s.id}/feed`, { method: 'PUT', cookie: me.cookie, body: { active: false } })).json.feed.status).toBe('no_permission');
     expect((await api(`/api/shelters/${s.id}`)).json.shelter.status).toBe('verified');
     expect((await check(me.cookie, made.json.claim.id)).json.approved).toBe(true); // asking again changes nothing
     expect((await start((await signIn()).cookie, s.id)).json).toEqual({ error: 'already_claimed' });
@@ -126,6 +126,80 @@ describe('claiming with a code', () => {
     expect((await check(a.cookie, claimA)).json.approved).toBe(true);
     expect((await check(b.cookie, claimB)).json).toEqual({ error: 'invalid_transition' });
     expect((await api(`/api/claims?shelter=${s.id}`, { cookie: b.cookie })).json.claim.status).toBe('declined');
+  });
+});
+
+describe('bank accounts after a claim', () => {
+  const popular = { bank: 'Banco Popular', accountType: 'ahorros', account: '812-345678-9', holder: 'Fundación de Ejemplo', holderId: '' };
+  const banreservas = { ...popular, bank: 'Banreservas', account: '960-0123456' };
+  const give = (cookie: string, id: string, accounts: object[]) => api(`/api/portal/shelters/${id}/donation`, { method: 'PUT', cookie, body: { accounts, note: 'Gracias.' } });
+  const seen = async (id: string) => (forgetCatalogVersion(), (await api(`/api/shelters/${id}`)).json.shelter.donation);
+  const adminMails = async () => (await env.DB.prepare("SELECT count(*) AS n FROM email_log WHERE kind = 'claim_admin'").first<{ n: number }>())!.n;
+
+  it('with the code: nobody sees them until an admin confirms them', async () => {
+    const s = await unclaimed({ handle: 'huellas.sol.ejemplo' });
+    const me = await signIn({ name: 'Marisol' });
+    await check(me.cookie, (await start(me.cookie, s.id)).json.claim.id);
+    const admin = await signIn({ admin: true });
+    const waiting = async () => (await api('/api/admin/feeds', { cookie: admin.cookie })).json.accounts.find((a: { shelter: { id: string } }) => a.shelter.id === s.id);
+    const count = async () => (await api('/api/admin/summary', { cookie: admin.cookie })).json.feeds as number;
+    const confirm = () => api(`/api/admin/accounts/${s.id}/confirm`, { method: 'POST', cookie: admin.cookie, body: {} });
+    const before = await count();
+    expect(await waiting()).toBeUndefined();
+    expect((await confirm()).status).toBe(404); // nothing to confirm yet
+
+    await env.DB.prepare('DELETE FROM email_log').run();
+    expect((await give(me.cookie, s.id, [popular])).json.donation.accounts).toHaveLength(1);
+    expect(await adminMails()).toBeGreaterThan(0);
+    const told = await adminMails();
+    await give(me.cookie, s.id, [popular, banreservas]); // the admins were already told
+    expect(await adminMails()).toBe(told);
+
+    expect((await api(`/api/portal/shelters/${s.id}`, { cookie: me.cookie })).json.shelter).toMatchObject({ donationsHeld: true, donation: { accounts: [popular.bank, banreservas.bank].map((bank) => ({ bank })) } });
+    expect(await seen(s.id)).toBeNull();
+    await env.DB.prepare("INSERT INTO pets (id, listed_by, shelter_id, place_id, name, status, sex, size, energy, birth_date) VALUES ('pet-' || ?1, ?2, ?1, 'gazcue-distrito-nacional', 'Lucero', 'available', 'macho', 'mediano', 'media', '2023-01-01')").bind(s.id, me.id).run();
+    forgetCatalogVersion();
+    const profile = await api(`/api/pets/pet-${s.id}`);
+    expect(profile.json.pet.lister.donation).toBeNull();
+    expect(JSON.stringify(profile.json)).not.toContain('812-345678-9');
+
+    expect(await waiting()).toMatchObject({ shelter: { name: `Refugio ${s.id}`, slug: s.id, handle: s.handle }, who: { name: 'Marisol', email: me.email }, donation: { note: 'Gracias.', accounts: [{ ...popular, holderId: null }, { ...banreservas, holderId: null }] } });
+    expect(await count()).toBe(before + 1);
+    expect((await confirm()).json).toEqual({ confirmed: true });
+    expect((await seen(s.id)).accounts).toHaveLength(2);
+    expect(await waiting()).toBeUndefined();
+    expect(await count()).toBe(before);
+    expect((await api(`/api/portal/shelters/${s.id}`, { cookie: me.cookie })).json.shelter.donationsHeld).toBe(false);
+    expect(await env.DB.prepare("SELECT 1 FROM admin_actions WHERE subject_id = ? AND action = 'accounts.confirm'").bind(s.id).first()).not.toBeNull();
+    // From here it's a shelter like any other: changes need nobody's OK.
+    await give(me.cookie, s.id, [banreservas]);
+    expect((await seen(s.id)).accounts.map((a: { bank: string }) => a.bank)).toEqual(['Banreservas']);
+  });
+
+  it('with the code: no help case can ask for money meanwhile', async () => {
+    const s = await unclaimed({ handle: 'huellas.sol.ejemplo' });
+    const me = await signIn();
+    await check(me.cookie, (await start(me.cookie, s.id)).json.claim.id);
+    await give(me.cookie, s.id, [popular]);
+    const story = 'La atropellaron en la autopista y tiene la cadera rota. Con la cirugía volverá a caminar.';
+    const kase = { species: 'perro', name: 'Luna', need: 'cirugia', story, costDop: 35000, alsoNeeded: '' };
+    const made = await api(`/api/portal/shelters/${s.id}/cases`, { method: 'POST', cookie: me.cookie, body: kase });
+    expect((await api(`/api/portal/shelters/${s.id}/cases`, { cookie: me.cookie })).json.shelter).toMatchObject({ hasDonation: true, donationsHeld: true });
+    expect((await api(`/api/portal/cases/${made.json.case.id}`, { method: 'PUT', cookie: me.cookie, body: { ...kase, publish: true } })).json).toEqual({ error: 'donations_held' });
+    await env.DB.prepare("UPDATE cases SET status = 'open', active_at = ? WHERE id = ?").bind(new Date().toISOString(), made.json.case.id).run();
+    forgetCatalogVersion();
+    expect(((await api('/api/cases')).json.cases as { id: string }[]).some((k) => k.id === made.json.case.id)).toBe(false);
+  });
+
+  it('decided by an admin: they show at once', async () => {
+    const s = await unclaimed({ handle: 'patas.nube.ejemplo' });
+    const me = await signIn();
+    const id = (await start(me.cookie, s.id)).json.claim.id;
+    await review(me.cookie, id);
+    const admin = await signIn({ admin: true });
+    await api(`/api/admin/claims/${id}`, { method: 'POST', cookie: admin.cookie, body: { action: 'approve' } });
+    await give(me.cookie, s.id, [popular]);
+    expect((await seen(s.id)).accounts).toHaveLength(1);
   });
 });
 
