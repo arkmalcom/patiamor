@@ -262,9 +262,10 @@ async function readOne(env: Env, post: Claimed, deps: Deps): Promise<'done' | 's
       if (named?.results.length === 1) await finish(env, named.results[0].id, post.id, verdict.do);
       else await ignore(env, post.id, verdict.do);
     } else if (verdict.do === 'publish' || verdict.do === 'review') {
-      const photos = room ? await photosOf(env, deps, media, first, written) : [];
+      const { photos, whole } = room ? await photosOf(env, deps, media, first, written) : { photos: [], whole: false };
       const story = deps.storyFrom(post.caption ?? '') || deps.storyFrom(written);
-      await list(env, deps, post, reading, verdict.do === 'review' ? verdict.reason : null, petId, photos, says, story);
+      // A whole flyer can show a phone or an account number, and nobody's goes up without a person seeing it.
+      await list(env, deps, post, reading, verdict.do === 'review' ? verdict.reason : whole ? 'flyer' : null, petId, photos, says, story);
     } else await ignore(env, post.id, verdict.do === 'ignore' ? verdict.reason : 'other');
     return 'done';
   } catch (err) {
@@ -279,7 +280,7 @@ async function readOne(env: Env, post: Claimed, deps: Deps): Promise<'done' | 's
 }
 
 /** A listing's photos: the plain ones first, then those cut out of flyers. A whole flyer only when there is nothing else. */
-async function photosOf(env: Env, deps: Deps, media: string[], first: Made | null, written: string): Promise<Made[]> {
+async function photosOf(env: Env, deps: Deps, media: string[], first: Made | null, written: string): Promise<{ photos: Made[]; whole: boolean }> {
   const found = await Promise.all(
     media.map(async (url, i) => {
       const made = i ? await deps.image(env, url).catch(() => null) : first;
@@ -289,7 +290,7 @@ async function photosOf(env: Env, deps: Deps, media: string[], first: Made | nul
     }),
   );
   const clean = [...found.flatMap((f) => f.plain), ...found.flatMap((f) => f.cut)];
-  return (clean.length ? clean : found.flatMap((f) => f.whole)).slice(0, PHOTOS_PER_POST);
+  return { photos: (clean.length ? clean : found.flatMap((f) => f.whole)).slice(0, PHOTOS_PER_POST), whole: !clean.length };
 }
 
 const ignore = (env: Env, postId: string, reason: string) =>

@@ -258,7 +258,7 @@ export interface Listing extends PetForm {
 export interface Imported {
   url: string;
   postedAt: string;
-  reason: 'unsure' | 'species' | 'photo' | 'money' | null;
+  reason: 'unsure' | 'species' | 'photo' | 'flyer' | 'money' | null;
 }
 
 export type ListingSummary = PetSummary & { status: PetStatus; openRequests: number; updatedAt: string; imported: Imported | null };
@@ -448,7 +448,7 @@ export interface AdminFeed {
 }
 export interface AdminPost {
   id: string;
-  reason: 'unsure' | 'species' | 'photo' | 'money';
+  reason: 'unsure' | 'species' | 'photo' | 'flyer' | 'money';
   url: string;
   postedAt: string;
   caption: string;

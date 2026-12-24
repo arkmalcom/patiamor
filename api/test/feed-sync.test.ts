@@ -162,14 +162,18 @@ describe('flyers', () => {
     expect(await stored(pet.id)).toEqual(['plain', 'cut']);
   });
 
-  it('a flyer with its words on the animal goes whole, but only when there is no other photo', async () => {
+  it('a flyer with its words on the animal waits for a person, unless there is another photo', async () => {
     const s = await unclaimed();
     await check(s.id, feedOf([post('y3', 'Kiara', 2, ['flyer']), post('y4', 'Toto', 1, ['flyer', 'plain'])]));
     const deps = flyerDeps({ 'Kiara\n\nURGE': reading({ name: 'Kiara' }), 'Toto\n\nURGE': reading({ name: 'Toto' }) }, { flyer: 'URGE' });
     await readWaiting(env, 2, deps);
     const pets = await petsOf(s.id);
-    expect(await stored(pets.find((p) => p.name === 'Kiara')!.id)).toEqual(['flyer']);
-    expect(await stored(pets.find((p) => p.name === 'Toto')!.id)).toEqual(['plain']);
+    const [kiara, toto] = ['Kiara', 'Toto'].map((name) => pets.find((p) => p.name === name)!);
+    expect(await stored(kiara.id)).toEqual(['flyer']);
+    expect(kiara.status).toBe('draft');
+    expect(await postRow('y3')).toMatchObject({ state: 'review', reason: 'flyer' });
+    expect(await stored(toto.id)).toEqual(['plain']);
+    expect(toto.status).toBe('available');
   });
 
   it('a picture with no words and no caption is ignored without asking what kind of post it is', async () => {

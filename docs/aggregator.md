@@ -38,9 +38,9 @@ every morning                → take down imported animals with no news in 90 d
 Many shelters post a design: a photo of the animal with words, badges and stickers around it or on top. `flyers.ts` deals with them in two steps:
 
 - **The words.** The model copies what is written on the first picture, line by line, and that text is read after the caption, as if it were part of it: same facts, same checks. So a post with no caption at all can be a listing. A picture with nothing written on it, and no caption, is ignored (`no_caption`).
-- **The photo.** The model says where each photo, animal, face and piece of text is. Code then finds, for each photo in the design, the largest rectangle that shows at least 60% of the face and touches no words. The listing shows plain photos first, then those pieces, each with its focus on the face. A whole flyer is shown only when there is nothing else, which happens when the words are on the animal itself.
+- **The photo.** The model says where each photo, animal, face and piece of text is. Code then finds, for each photo in the design, the largest rectangle that shows at least 60% of the face and touches no words. The listing shows plain photos first, then those pieces, each with its focus on the face. When the words are on the animal itself, nothing can be cut out: if there is no other photo, the whole flyer becomes a draft (`flyer`), because it can show a phone or an account number.
 
-Measured on 2026-12-24 with 26 made-up pictures (framed and full-size designs, stories, script lettering, small print, a stamp across the photo, collages, an event poster, a photo of a printed poster, plain photos): every one of 667 words copied, all 26 told apart, and no crop with a word in it (a few kept the corner of a sticker). On staging, a made-up flyer with no caption became a listing with its name, age, size, sex, health and neighbourhood, in one step of 70 ms of CPU. Three had their words on the animal's face and stayed whole. Real flyers may be harder: look at the first ones.
+Measured on 2026-12-24 with 26 made-up pictures (framed and full-size designs, stories, script lettering, small print, a stamp across the photo, collages, an event poster, a photo of a printed poster, plain photos): every one of 667 words copied, all 26 told apart, and no crop with a word in it (a few kept the corner of a sticker). On staging, a made-up flyer with no caption became a listing with its name, age, size, sex, health and neighbourhood, in one step of 70 ms of CPU. Three had their words on the animal's face and couldn't be cut. Real flyers may be harder: look at the first ones.
 
 ### From a post to a listing
 
@@ -56,7 +56,7 @@ Code then decides; the model never does (`read.ts` for the facts, `listing.ts` f
 
 - A fact whose words aren't literally in the caption (ignoring case, accents and punctuation) is dropped, and so is one whose words don't really say it: "se entrega castrado" or a first dose isn't done, "lleva 2 años con nosotros" isn't an age, "rescatada en Haina" isn't where it is, "no la hemos probado con gatos" isn't a no. Species may rest on the photo alone.
 - `adoption` + sure + dog or cat + at least one photo + no selling language in the caption → **published**.
-- `adoption` but one of those is missing → **review**: a draft listing with whatever is known, and the reason: `unsure` (also "reservada" or "en proceso de adopción"), `species` (unknown, or a dog and a cat together; the draft says dog until someone checks), `photo` or `money`.
+- `adoption` but one of those is missing → **review**: a draft listing with whatever is known, and the reason: `unsure` (also "reservada" or "en proceso de adopción"), `species` (unknown, or a dog and a cat together; the draft says dog until someone checks), `photo`, `flyer` (above) or `money`.
 - An animal that is neither a dog nor a cat → ignored.
 - `adopted` → this post's animal, or the only one of the same shelter with that name, is marked adopted. The caption has to say it in so many words. The post itself is ignored.
 - `died` → the same, but that animal is withdrawn as `fallecio`. It never shows as adopted.

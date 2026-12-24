@@ -5,7 +5,7 @@ import { fold, type Reading } from './read';
 // From what a post says to a listing (docs/aggregator.md). Plain rules, no AI: what happens to the post, and
 // the name, the story and the place its listing gets.
 
-export type ReviewReason = 'unsure' | 'species' | 'photo' | 'money';
+export type ReviewReason = 'unsure' | 'species' | 'photo' | 'flyer' | 'money';
 export type Verdict =
   | { do: 'publish' }
   | { do: 'review'; reason: ReviewReason }
