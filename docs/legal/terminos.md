@@ -6,7 +6,7 @@ Estos términos explican las reglas para usar Patiamor (patiamor.com). Al crear 
 
 ## Qué es Patiamor, y qué no es
 
-Patiamor es una plataforma gratuita que ayuda a que perros y gatos que buscan familia en la República Dominicana encuentren a quienes quieren adoptarlos. Los refugios y rescatistas publican a sus animales, o Patiamor muestra los que ya publican en Instagram, y las personas interesadas les envían solicitudes o les escriben por Instagram.
+Patiamor es una plataforma gratuita que ayuda a que perros y gatos que buscan familia en la República Dominicana encuentren a quienes quieren adoptarlos. Los refugios y rescatistas publican a sus animales, o Patiamor muestra, con su permiso, los que ya publican en Instagram, y las personas interesadas les envían solicitudes o les escriben por Instagram.
 
 **Patiamor no es dueño de los animales y no hace las adopciones.** Cada adopción la acuerdan el refugio y la familia. El refugio decide a quién entrega cada animal, y con qué condiciones. Patiamor no garantiza la salud, el carácter ni la información de ningún animal, ni que una solicitud termine en adopción.
 
@@ -27,14 +27,15 @@ Patiamor es una plataforma gratuita que ayuda a que perros y gatos que buscan fa
 
 ## Animales que vienen de Instagram
 
-Muchos refugios no quieren publicar dos veces. Por eso Patiamor lee las publicaciones públicas de las cuentas de Instagram que el equipo elige, y muestra los animales que ofrecen en adopción.
+Muchos refugios no quieren publicar dos veces. Por eso, si un refugio nos da permiso, Patiamor lee sus publicaciones públicas de Instagram y muestra los animales que ofrece en adopción.
 
-- Cada animal muestra el nombre del refugio y un enlace a la publicación original. Una página «sin reclamar» no está verificada, y Patiamor no habla en nombre del refugio.
-- Para adoptar uno de esos animales no hay solicitud en Patiamor: le escribes al refugio por Instagram, y te damos un mensaje ya escrito. Lo que hablen allí queda entre ustedes y lo rige Instagram. Patiamor no garantiza que el refugio responda.
+- Cada animal muestra el nombre del refugio y un enlace a la publicación original.
+- También hay páginas de refugios que no se han registrado, hechas con información pública: nombre, zona, una frase sobre lo que hacen, sitio web e Instagram. Están marcadas «sin reclamar»: no están verificadas, y Patiamor no habla en nombre del refugio.
+- Para adoptar a un animal de un refugio sin reclamar no hay solicitud en Patiamor: le escribes al refugio por Instagram, y te damos un mensaje ya escrito. Lo que hablen allí queda entre ustedes y lo rige Instagram. Patiamor no garantiza que el refugio responda.
 - La información sale del texto y de las fotos de la publicación, leídos por un programa. Puede estar desactualizada o mal, y la salud de un animal que la publicación no menciona queda «sin confirmar». Confirma todo con el refugio antes de decidir. Si ves un error, usa «Reportar esta publicación» o escríbenos, y lo corregimos o lo quitamos.
 - Las fotos y los textos siguen siendo del refugio. Si prefiere no estar en Patiamor, nos escribe y quitamos su página con sus animales y sus fotos.
 - Instagram y Meta no son socios de Patiamor ni nos respaldan.
-- Si manejas ese refugio, puedes **reclamar su página** con un código en la biografía de su Instagram, o dejándonos tus datos para que una persona del equipo lo revise. Al reclamarla afirmas que de verdad lo manejas. Si lo aprobamos, pasas a ser quien lo maneja, y desde ahí valen las reglas de abajo para quien publica. Podemos negar un reclamo que no podamos confirmar.
+- Si manejas ese refugio, puedes **reclamar su página** con un código en la biografía de su Instagram, o dejándonos tus datos para que una persona del equipo lo revise. Al reclamarla afirmas que de verdad lo manejas. Si lo aprobamos, pasas a ser quien lo maneja, y desde ahí valen las reglas de abajo para quien publica. Si la reclamaste con un código, las cuentas para donaciones que añadas no se ven hasta que una persona del equipo las confirma con el refugio. Podemos negar un reclamo que no podamos confirmar.
 
 ## Si publicas animales (refugios, rescatistas y particulares)
 

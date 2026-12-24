@@ -8,7 +8,7 @@ These terms explain the rules for using Patiamor (patiamor.com). By creating an 
 
 ## What Patiamor is, and what it isn't
 
-Patiamor is a free platform that helps dogs and cats looking for a family in the Dominican Republic find the people who want to adopt them. Shelters and rescuers post their animals, or Patiamor shows the ones they already post on Instagram, and interested people send them requests or write to them on Instagram.
+Patiamor is a free platform that helps dogs and cats looking for a family in the Dominican Republic find the people who want to adopt them. Shelters and rescuers post their animals, or Patiamor shows, with their permission, the ones they already post on Instagram, and interested people send them requests or write to them on Instagram.
 
 **Patiamor does not own the animals and does not carry out the adoptions.** Each adoption is agreed between the shelter and the family. The shelter decides who each animal goes to, and on what conditions. Patiamor does not guarantee the health, temperament or information of any animal, nor that a request will end in an adoption.
 
@@ -29,14 +29,15 @@ Patiamor is a free platform that helps dogs and cats looking for a family in the
 
 ## Animals that come from Instagram
 
-Many shelters don't want to post twice. So Patiamor reads the public posts of the Instagram accounts the team chooses, and shows the animals they offer for adoption.
+Many shelters don't want to post twice. So, if a shelter gives us permission, Patiamor reads its public Instagram posts and shows the animals it offers for adoption.
 
-- Each animal shows the shelter's name and a link to the original post. An "unclaimed" page is not verified, and Patiamor does not speak on the shelter's behalf.
-- To adopt one of those animals there is no request on Patiamor: you write to the shelter on Instagram, and we give you a message already written. What you discuss there stays between you and is governed by Instagram. Patiamor does not guarantee that the shelter will answer.
+- Each animal shows the shelter's name and a link to the original post.
+- There are also pages for shelters that haven't registered, made from public information: name, area, one sentence about what they do, website and Instagram. They are marked "unclaimed": they are not verified, and Patiamor does not speak on the shelter's behalf.
+- To adopt an animal from an unclaimed shelter there is no request on Patiamor: you write to the shelter on Instagram, and we give you a message already written. What you discuss there stays between you and is governed by Instagram. Patiamor does not guarantee that the shelter will answer.
 - The information comes from the text and photos of the post, read by a program. It may be out of date or wrong, and an animal's health that the post doesn't mention is shown as "unconfirmed". Confirm everything with the shelter before you decide. If you see a mistake, use «Reportar esta publicación» (report this listing) or write to us, and we will fix it or remove it.
 - The photos and texts remain the shelter's. If it prefers not to be on Patiamor, it writes to us and we remove its page with its animals and photos.
 - Instagram and Meta are not partners of Patiamor and do not endorse us.
-- If you run that shelter, you can **claim its page** with a code in its Instagram bio, or by leaving us your details so a person on the team reviews it. By claiming it you state that you really run it. If we approve it, you become the person who runs it, and from then on the rules below for those who post apply. We may refuse a claim we can't confirm.
+- If you run that shelter, you can **claim its page** with a code in its Instagram bio, or by leaving us your details so a person on the team reviews it. By claiming it you state that you really run it. If we approve it, you become the person who runs it, and from then on the rules below for those who post apply. If you claimed it with a code, the donation accounts you add aren't shown until a person on the team confirms them with the shelter. We may refuse a claim we can't confirm.
 
 ## If you post animals (shelters, rescuers and private individuals)
 
