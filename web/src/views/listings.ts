@@ -1,16 +1,18 @@
-import { Copy, Eye, EyeOff, Handshake, HeartHandshake, ListChecks, PencilLine, Plus, Syringe, type IconNode } from 'lucide';
-import { api, ApiError, type Listing, type ListingReview, type ListingShelter, type ListingSummary, type ManyChange, type PetForm, type PetStatus, type WithdrawReason } from '../api';
+import { AtSign, Copy, Eye, EyeOff, Handshake, HeartHandshake, ListChecks, PencilLine, Plus, Syringe, type IconNode } from 'lucide';
+import { api, ApiError, type Imported, type Listing, type ListingReview, type ListingShelter, type ListingSummary, type PortalShelter, type ManyChange, type PetForm, type PetStatus, type WithdrawReason } from '../api';
 import { ageMonths, type PetSummary } from '../data';
 import { $, $$, html, icon, mount, type Raw } from '../dom';
-import { failText, pesos, t, type Key } from '../i18n';
+import { ago, failText, pesos, t, type Key } from '../i18n';
 import { moneyWords } from '../money';
 import { petChanged, placePet, state } from '../store';
 import { age, canvas, miniFrame } from '../ui/canvas';
 import { openOutcome, outcomeButton } from '../ui/outcome';
 import { bindPhotoEditor, photoEditor } from '../ui/photo-editor';
+import { back } from '../ui/menu';
 import { closeSheet, openSheet } from '../ui/sheet';
 import { toast } from '../ui/toast';
 import { here, navigate } from '../nav';
+import { safeUrl } from '../ui/external';
 
 // A shelter's animals in the portal (PAT-8): the list at /refugio/<id>/animales, and the form at
 // …/animales/nuevo or …/animales/<petId>. Any shelter that isn't suspended can prepare drafts; verified
@@ -27,7 +29,7 @@ const STATUS_ICON: Record<PetStatus, IconNode> = {
 };
 /** Labels that change with the animal's sex; the others (Borrador, En proceso…) read the same. */
 const FEMININE: Partial<Record<PetStatus, Key>> = { available: 'listing.statusF.available', adopted: 'listing.statusF.adopted', withdrawn: 'listing.statusF.withdrawn' };
-const petChip = (p: { status: PetStatus; sex: string }) =>
+const petChip = (p: { status: PetStatus; sex: string | null }) =>
   html`<span class="status-chip status-chip--pet-${p.status}">${icon(STATUS_ICON[p.status], 16)}${t((p.sex === 'hembra' && FEMININE[p.status]) || `listing.status.${p.status}`)}</span>`;
 
 const notFound = (root: HTMLElement) =>
@@ -51,6 +53,8 @@ export async function renderListings(root: HTMLElement, shelterId: string, slug:
   } catch {
     return notFound(root);
   }
+  // Only an owner can turn the reading of its Instagram on or off; a shelter without one has no feed.
+  const feed = shelter.role === 'owner' && shelter.status === 'verified' ? await api.shelter(shelterId).then((r) => r.shelter.feed ?? null).catch(() => null) : null;
   const base = `/refugio/${encodeURIComponent(shelter.id)}/animales`;
   const canAdd = shelter.status !== 'suspended';
   // Tabs appear once something has ended; empty ones (other than Activos) stay hidden. They carry no
@@ -68,15 +72,21 @@ export async function renderListings(root: HTMLElement, shelterId: string, slug:
     root,
     html`
       <section class="portal" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="/refugio">${t('portal.back')}</a>
+        ${back('/refugio', t('portal.title'))}
         <div class="listings__head">
           <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('listing.title')}</h1>
           <p class="portal__who">${shelter.name}</p>
         </div>
-        ${shelter.status === 'verified' ? '' : html`<p class="portal-card__reason">${t(shelter.status === 'suspended' ? 'listing.suspendedNote' : 'listing.unverifiedNote')}</p>`}
-        ${canAdd ? html`<a class="button button--primary portal__new" href="${withRules(`${base}/nuevo`)}">${icon(Plus, 20)}${t('listing.add')}</a>` : ''}
+        ${shelter.status === 'verified' || shelter.status === 'unclaimed' ? '' : html`<p class="portal-card__reason">${t(shelter.status === 'suspended' ? 'listing.suspendedNote' : 'listing.unverifiedNote')}</p>`}
+        ${feed && feed.status !== 'removed' ? feedToggle(feed) : ''}
+        ${canAdd
+          ? html`<div class="listings__tools">
+              <a class="button button--primary" href="${withRules(`${base}/nuevo`)}">${icon(Plus, 20)}${t('listing.add')}</a>
+              ${canPick && !picking ? html`<button class="text-button" type="button" data-pick-start>${icon(ListChecks, 18)}${t('many.start')}</button>` : ''}
+            </div>`
+          : ''}
         ${counts.adopted || counts.withdrawn
-          ? html`<nav class="list-tabs listings__tabs" aria-label="${t('listing.title')}">
+          ? html`<nav class="list-tabs" aria-label="${t('listing.title')}">
               ${(['active', 'adopted', 'withdrawn'] as Tab[])
                 .filter((k) => counts[k] || k === 'active' || k === tab)
                 .map(
@@ -84,10 +94,24 @@ export async function renderListings(root: HTMLElement, shelterId: string, slug:
                 )}
             </nav>`
           : ''}
-        ${picking ? html`<div class="many-slot" data-many-slot>${manyBar(chosen.size, shown.length)}</div>` : canPick ? html`<button class="text-button listings__pick" type="button" data-pick-start>${icon(ListChecks, 18)}${t('many.start')}</button>` : ''}
+        ${picking ? html`<div class="many-slot" data-many-slot>${manyBar(chosen.size, shown.length)}</div>` : ''}
         ${shown.length ? html`<ul class="listings">${shown.map((p) => (picking ? pickRow(p, chosen.has(p.id)) : row(p, base, canAdd)))}</ul>` : html`<p class="passed__empty">${empty}</p>`}
       </section>`,
   );
+  const toggle = root.querySelector<HTMLInputElement>('[data-feed]');
+  toggle?.addEventListener('change', async () => {
+    toggle.disabled = true;
+    try {
+      const now = await api.setFeedActive(shelterId, toggle.checked);
+      toggle.checked = now.status === 'active';
+      $('[data-feed-hint]', root).textContent = feedHint(now);
+      toast(t(toggle.checked ? 'feed.portal.nowOn' : 'feed.portal.nowOff'));
+    } catch (err) {
+      toggle.checked = !toggle.checked;
+      toast(failText(err));
+    }
+    toggle.disabled = false;
+  });
   const show = (k: Tab) => {
     history.replaceState(null, '', `${base}?ver=${SLUG[k]}`);
     void renderListings(root, shelterId, SLUG[k]);
@@ -150,6 +174,17 @@ export async function renderListings(root: HTMLElement, shelterId: string, slug:
   );
 }
 
+type Feed = NonNullable<PortalShelter['feed']>;
+const feedHint = (f: Feed) =>
+  f.status === 'active' ? [t('feed.portal.on'), f.checkedAt && t('feed.portal.checked', { when: ago(f.checkedAt) })].filter(Boolean).join(' ') : t('feed.portal.off');
+
+/** The switch for reading the shelter's own Instagram: it stops new animals, and keeps the ones already here. */
+const feedToggle = (f: Feed): Raw => html`
+  <div class="feed-toggle">
+    <label class="check"><input type="checkbox" data-feed ${f.status === 'active' ? 'checked' : ''} /><span>${t('feed.portal.label', { handle: f.handle })}</span></label>
+    <p class="muted" data-feed-hint>${feedHint(f)}</p>
+  </div>`;
+
 function row(p: ListingSummary, base: string, canChange: boolean): Raw {
   const ends = canChange && p.status !== 'draft' && p.status !== 'in_review';
   const live = p.status === 'available' || p.status === 'reserved';
@@ -159,9 +194,9 @@ function row(p: ListingSummary, base: string, canChange: boolean): Raw {
         ${rowBody(p)}
       </a>
       ${ends
-        ? html`<div class="listing-item__actions">
-            ${canChange && live ? html`<button class="button button--outline button--small" type="button" data-quick="${p.id}">${icon(p.status === 'available' ? Handshake : Eye, 16)}${t(p.status === 'available' ? 'many.quickReserve' : 'many.quickRelease')}</button>` : ''}
-            ${outcomeButton(p, true)}
+        ? html`<div class="row-actions">
+            ${canChange && live ? html`<button class="button button--ghost button--small" type="button" data-quick="${p.id}">${icon(p.status === 'available' ? Handshake : Eye, 16)}${t(p.status === 'available' ? 'many.quickReserve' : 'many.quickRelease')}</button>` : ''}
+            ${outcomeButton(p, 'button--ghost button--small')}
           </div>`
         : ''}
     </li>`;
@@ -171,10 +206,10 @@ const rowBody = (p: ListingSummary): Raw => html`
   ${miniFrame(p, 'sm')}
   <span class="listing-row__text">
     <strong class="listing-row__name">${p.name}</strong>
-    <span class="listing-row__meta">${[t(`listing.species.${p.species}`), t(`sex.${p.sex}`), age(p)].join(' · ')}</span>
+    <span class="listing-row__meta">${[t(`listing.species.${p.species}`), p.sex && t(`sex.${p.sex}`), age(p)].filter(Boolean).join(' · ')}</span>
     ${p.openRequests ? html`<span class="listing-row__meta">${t(p.openRequests === 1 ? 'listing.requests1' : 'listing.requestsN', { n: p.openRequests })}</span>` : ''}
   </span>
-  ${petChip(p)}`;
+  <span class="listing-row__status">${p.imported ? html`<span class="status-chip status-chip--instagram">${icon(AtSign, 16)}${t('listing.fromInstagram')}</span>` : ''}${petChip(p)}</span>`;
 
 // ---------- Several at once (PAT-33) ----------
 
@@ -333,7 +368,7 @@ const BLANK: PetForm = {
   species: 'perro',
   name: '',
   sex: 'hembra',
-  birthDate: '',
+  birthDate: null,
   birthDateEstimated: true,
   size: 'mediano',
   energy: 'media',
@@ -363,26 +398,32 @@ function form(root: HTMLElement, shelter: ListingShelter, existing: Listing | nu
   const v: PetForm = existing ? { ...BLANK, ...existing } : copyOf ? { ...BLANK, ...copyOf, name: '' } : { ...BLANK };
   const months = ageMonths(v.birthDate || null);
   const draft = !existing || existing.status === 'draft';
-  const canPublish = shelter.status === 'verified';
+  // An animal read from Instagram may keep any of its facts unknown; an admin publishes for an unclaimed shelter.
+  const imported = existing?.imported ?? null;
+  const canPublish = shelter.status === 'verified' || shelter.status === 'unclaimed';
   const list = `/refugio/${encodeURIComponent(shelter.id)}/animales`;
 
-  const choice = (name: string, legend: string, options: [string, string][], value: string, wrap = false) => html`
+  const choice = (name: string, legend: string, given: [string, string][], value: string | null, wrap = false) => {
+    const options = imported ? [...given, ['', t('listing.unsure')] as [string, string]] : given;
+    return html`
     <fieldset class="question">
       <legend>${legend}</legend>
-      <div class="segmented${wrap ? ' segmented--wrap' : ''}${options.length === 3 ? ' segmented--three' : ''}">
-        ${options.map(([val, label]) => html`<label><input type="radio" name="${name}" value="${val}" ${val === value ? 'checked' : ''} /><span>${label}</span></label>`)}
+      <div class="segmented${wrap || options.length > 3 ? ' segmented--wrap' : ''}${options.length === 3 ? ' segmented--three' : ''}">
+        ${options.map(([val, label]) => html`<label><input type="radio" name="${name}" value="${val}" ${val === (value ?? '') ? 'checked' : ''} /><span>${label}</span></label>`)}
       </div>
     </fieldset>`;
+  };
   const check = (name: string, label: Key, on: boolean) => html`<label class="check"><input type="checkbox" name="${name}" ${on ? 'checked' : ''} /><span>${t(label)}</span></label>`;
 
   mount(
     root,
     html`
       <section class="portal portal--listing" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="${list}">${t('listing.back')}</a>
+        ${back(list, t('listing.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${existing ? existing.name : t('listing.newTitle')}</h1>
         ${copyOf ? html`<p class="portal-card__reason">${t('listing.copyNote', { name: copyOf.name })}</p>` : ''}
         ${existing ? html`<p class="listing-status" data-status-line>${statusLine(existing)}</p>` : ''}
+        ${imported ? importedNote(imported) : ''}
         ${existing?.review ? html`<p class="portal-card__reason">${reviewNote(existing.review)}</p>` : ''}
         ${existing && shelter.status !== 'suspended'
           ? html`<a class="button button--outline button--small listing-copy" href="${list}/nuevo?desde=${encodeURIComponent(existing.id)}">${icon(Copy, 16)}${t('listing.copy')}</a>`
@@ -420,7 +461,7 @@ function form(root: HTMLElement, shelter: ListingShelter, existing: Listing | nu
                   <span class="field__label">${t('listing.birthDate')}</span>
                   <input class="field__input" name="birthDate" type="date" max="${today()}" value="${v.birthDateEstimated ? '' : v.birthDate}" />
                 </label>
-                <p class="field__hint">${t('listing.ageHint')}</p>
+                <p class="field__hint">${t('listing.ageHint')}${imported ? ` ${t('listing.ageUnsure')}` : ''}</p>
               </fieldset>
               ${choice('size', t('fact.size'), [['pequeno', t('size.pequeno')], ['mediano', t('size.mediano')], ['grande', t('size.grande')]], v.size)}
               ${choice('energy', t('fact.energy'), [['tranquila', t('energy.tranquila')], ['media', t('energy.media')], ['alta', t('energy.alta')]], v.energy)}
@@ -512,11 +553,11 @@ function form(root: HTMLElement, shelter: ListingShelter, existing: Listing | nu
     return {
       species: s('species') as PetForm['species'],
       name: s('name'),
-      sex: s('sex') as PetForm['sex'],
-      birthDate: estimated ? (hasAge ? monthsAgo(Math.max(0, years * 12 + months)) : '') : s('birthDate'),
+      sex: (s('sex') || null) as PetForm['sex'],
+      birthDate: (estimated ? (hasAge ? monthsAgo(Math.max(0, years * 12 + months)) : '') : s('birthDate')) || null,
       birthDateEstimated: estimated,
-      size: s('size') as PetForm['size'],
-      energy: s('energy') as PetForm['energy'],
+      size: (s('size') || null) as PetForm['size'],
+      energy: (s('energy') || null) as PetForm['energy'],
       goodWith: { kids: triVal('kids'), dogs: triVal('dogs'), cats: triVal('cats') },
       health: { vaccinated: f.get('vaccinated') === 'on', sterilized: f.get('sterilized') === 'on', dewormed: f.get('dewormed') === 'on' },
       story: s('story'),
@@ -535,7 +576,7 @@ function form(root: HTMLElement, shelter: ListingShelter, existing: Listing | nu
       species: p.species,
       name: p.name || t('listing.namePlaceholder'),
       sex: p.sex,
-      birthDate: p.birthDate || null,
+      birthDate: p.birthDate,
       birthDateEstimated: p.birthDateEstimated,
       size: p.size,
       energy: p.energy,
@@ -545,7 +586,7 @@ function form(root: HTMLElement, shelter: ListingShelter, existing: Listing | nu
       status: 'available',
       requests: 'open',
       place: shelter.place ?? { id: '', name: '', municipality: '', province: '', lat: 18.47, lng: -69.9 },
-      lister: { type: 'shelter', id: shelter.id, name: shelter.name },
+      lister: { type: 'shelter', id: shelter.id, slug: '', name: shelter.name, claimed: shelter.status !== 'unclaimed' },
       photo: items[0] ? { url: items[0].url, thumb: items[0].thumb, focus: items[0].focus } : { url: null, focus: '50% 40%' },
     };
     mount(preview, canvas(placePet(pet), { loading: 'lazy' }));
@@ -592,7 +633,7 @@ function form(root: HTMLElement, shelter: ListingShelter, existing: Listing | nu
     const publish = action === 'publish';
     const body = read();
     // Checks the server can't word for the person: no age yet, an unfinished name, no photo to publish.
-    const local = !body.name ? 'invalid_name' : !body.birthDate ? 'invalid_birth_date' : publish && !items.length ? 'photo_required' : null;
+    const local = !body.name ? 'invalid_name' : !body.birthDate && !imported ? 'invalid_birth_date' : publish && !items.length ? 'photo_required' : null;
     const buttons = $$<HTMLButtonElement>('[data-send]', root);
     const fail = (code: string) => {
       const known = code.startsWith('thumb_') ? 'invalid_image' : code === 'invalid_dimensions' ? 'invalid_image' : code;
@@ -631,6 +672,14 @@ function form(root: HTMLElement, shelter: ListingShelter, existing: Listing | nu
 /** Why a listing is hidden: reports, or what the money check found. */
 const reviewNote = (r: ListingReview): string =>
   r.reason === 'dinero' ? t('listing.reviewMoney', { words: r.words.map((w) => `«${w}»`).join(', ') }) : t('listing.reviewReports');
+
+/** Where an animal read from Instagram came from, and (while it's a draft) why. */
+const importedNote = (i: Imported): Raw => html`
+  <div class="imported-note">
+    <p>${icon(AtSign, 18)}<span>${t('listing.imported', { when: ago(i.postedAt) })} <a href="${safeUrl(i.url)}" target="_blank" rel="noopener noreferrer">${t('listing.importedLink')}</a></span></p>
+    ${i.reason ? html`<p>${t(`listing.reason.${i.reason}`)}</p>` : ''}
+    <p>${t('listing.importedNote')}</p>
+  </div>`;
 
 const statusLine = (p: Listing): Raw =>
   html`${petChip(p)}${['available', 'reserved'].includes(p.status) ? html`<a class="text-button" href="/mascota/${encodeURIComponent(p.id)}">${t('listing.viewLive')}</a>` : ''}`;

@@ -229,15 +229,27 @@ export async function setLocation(place: Place) {
   await loadPets();
 }
 
+/** The facts a person filtered by that this animal's shelter hasn't said: they let it through, marked. */
+export type Unconfirmed = 'size' | 'age' | 'sex' | 'energy';
+export function unconfirmed(pet: PetSummary, f: Filters = state.filters): Unconfirmed[] {
+  const out: Unconfirmed[] = [];
+  if (f.size.length && !pet.size) out.push('size');
+  if (f.age.length && !ageGroup(ageMonths(pet.birthDate))) out.push('age');
+  if (f.sex.length && !pet.sex) out.push('sex');
+  if (f.energy.length && !pet.energy) out.push('energy');
+  return out;
+}
+
+// Size, age, sex and energy let an unknown through (it may well fit); "se lleva bien con" never does.
 export function matchesFilters(pet: PetSummary, f: Filters, species: SpeciesFilter = state.species): boolean {
   if (species !== 'todos' && pet.species !== species) return false;
-  if (f.size.length && !f.size.includes(pet.size)) return false;
+  if (f.size.length && pet.size && !f.size.includes(pet.size)) return false;
   if (f.age.length) {
     const g = ageGroup(ageMonths(pet.birthDate));
-    if (!g || !f.age.includes(g)) return false;
+    if (g && !f.age.includes(g)) return false;
   }
-  if (f.sex.length && !f.sex.includes(pet.sex)) return false;
-  if (f.energy.length && !f.energy.includes(pet.energy)) return false;
+  if (f.sex.length && pet.sex && !f.sex.includes(pet.sex)) return false;
+  if (f.energy.length && pet.energy && !f.energy.includes(pet.energy)) return false;
   if (f.goodWith.some((c) => pet.goodWith[companionKey[c]] !== true)) return false;
   if (f.from?.kind === 'shelter' && !(pet.lister.type === 'shelter' && pet.lister.id === f.from.id)) return false;
   if (f.from?.kind === 'place' && !(pet.lister.type === 'private' && pet.place.id === f.from.id)) return false;
@@ -262,7 +274,9 @@ export function widenedFrom(): { km: number; nearestKm: number } | null {
 }
 
 export function inReach(radiusKm = radius(), filters = state.filters): Placed[] {
-  return placed.filter((p) => p.km <= radiusKm && matchesFilters(p.pet, filters)).sort((a, b) => a.km - b.km);
+  // The animals that match come first; those that only pass for want of a fact follow, each group nearest first.
+  const open = (p: Placed) => (unconfirmed(p.pet, filters).length ? 1 : 0);
+  return placed.filter((p) => p.km <= radiusKm && matchesFilters(p.pet, filters)).sort((a, b) => open(a) - open(b) || a.km - b.km);
 }
 
 /** The browse queue: in reach, not skipped this session, not already asked about. */

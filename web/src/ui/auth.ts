@@ -61,7 +61,7 @@ export function renderAuth(root: HTMLElement, opts: AuthOpts) {
               <input class="field__input" type="email" name="email" autocomplete="email" inputmode="email" required
                 placeholder="${t('auth.emailPlaceholder')}" value="${email}" />
             </label>
-            <p class="field__error" role="alert" hidden data-error></p>
+            <p class="form-error" role="alert" hidden data-error></p>
             <button class="button button--ink button--block" type="submit">${icon(Mail, 18)}<span>${t('auth.sendCode')}</span></button>
           </form>
           <p class="sample-note">${t('auth.privacy')}</p>
@@ -102,7 +102,7 @@ export function renderAuth(root: HTMLElement, opts: AuthOpts) {
             <input class="field__input field__input--code" name="code" autocomplete="one-time-code" inputmode="numeric"
               pattern="[0-9]{6}" maxlength="6" required />
           </label>
-          <p class="field__error" role="alert" hidden data-error></p>
+          <p class="form-error" role="alert" hidden data-error></p>
           <button class="button button--primary button--block" type="submit"><span>${t('auth.verify')}</span></button>
           <div class="auth__links">
             <button class="text-button" type="button" data-other>${t('auth.otherEmail')}</button>
@@ -178,7 +178,7 @@ export function renderAuth(root: HTMLElement, opts: AuthOpts) {
             <span class="field__label">${t('auth.nameLabel')}</span>
             <input class="field__input" name="name" autocomplete="name" required minlength="2" maxlength="80" />
           </label>
-          <p class="field__error" role="alert" hidden data-error></p>
+          <p class="form-error" role="alert" hidden data-error></p>
           <button class="button button--primary button--block" type="submit"><span>${t('auth.nameSave')}</span></button>
         </form>`,
     );

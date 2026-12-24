@@ -5,22 +5,26 @@ import { formatAge, t, away } from '../i18n';
 import { galleryControls } from './gallery';
 import type { Placed } from '../store';
 
-export function age(pet: PetSummary): string {
+/** The age in words, or null when it isn't known. */
+export function age(pet: PetSummary): string | null {
   const m = ageMonths(pet.birthDate);
-  return m === null ? t('age.unknown') : formatAge(m);
+  return m === null ? null : formatAge(m);
 }
 
+/** The facts that are known, sharing the strip's width: nothing is printed for what isn't (an animal read
+ *  from an Instagram post may lack any of them), and with nothing known there's no strip. */
 export function facts(pet: PetSummary): Raw {
-  const rows: [string, string][] = [
-    [t('fact.age'), age(pet)],
-    [t('fact.size'), t(`size.${pet.size}`)],
-    [t('fact.energy'), t(`energy.${pet.energy}`)],
-    [t('fact.sex'), t(`sex.${pet.sex}`)],
-  ];
-  return html`<dl class="facts">${rows.map(([k, v]) => html`<div class="facts__cell"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
+  const rows = [
+    age(pet) ? [t('fact.age'), age(pet)!] : null,
+    pet.size ? [t('fact.size'), t(`size.${pet.size}`)] : null,
+    pet.energy ? [t('fact.energy'), t(`energy.${pet.energy}`)] : null,
+    pet.sex ? [t('fact.sex'), t(`sex.${pet.sex}`)] : null,
+  ].filter((r): r is [string, string] => !!r);
+  if (!rows.length) return html``;
+  return html`<dl class="facts" data-n="${rows.length}">${rows.map(([k, v]) => html`<div class="facts__cell"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 }
 
-/** Who is giving the pet up: a verified shelter's name, or "Particular" (never a person's name). */
+/** Who is giving the pet up: a shelter's name, or "Particular" (never a person's name). */
 export function listerLabel(pet: PetSummary): Raw {
   return pet.lister.type === 'shelter'
     ? html`<span class="lister">${icon(House, 15)}${pet.lister.name}</span>`
@@ -63,6 +67,7 @@ const COMPANIONS: [Companion, IconNode][] = [
 
 /** Convivencia at a glance: three painted badges, each marked with a shape (check, cross, question), never colour alone. */
 export function compat(pet: PetSummary): Raw {
+  if (Object.values(pet.goodWith).every((v) => v === null)) return html``;
   const items = COMPANIONS.map(([c, glyph]) => {
     const v = pet.goodWith[companionKey[c]];
     const [cls, mark, word] = v === true ? ['yes', Check, t('compat.yes')] : v === false ? ['no', X, t('compat.no')] : ['unknown', CircleHelp, t('compat.unknown')];

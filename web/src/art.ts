@@ -1,7 +1,7 @@
 import { raw } from './dom';
 
 // "Ventanas de casa": adoption as coming home. A flat painted street of Dominican colonial houses
-// (Zona Colonial / Puerto Plata) runs along the bottom of every screen; each pet looks out of a window.
+// (Zona Colonial / Puerto Plata) stands at the foot of every screen; each pet looks out of a window.
 
 type Roof = 'parapet' | 'pitched' | 'arched';
 interface House {
@@ -128,5 +128,5 @@ const motifs = `
 /** Painted bands and the animal motifs, fixed behind every screen. */
 export const backdrop = raw(`<div class="backdrop" aria-hidden="true">${motifs}</div>`);
 
-/** The painted street every screen sits on. */
+/** The painted street: under the deck, and at the end of every other page. */
 export const landscape = raw(street());

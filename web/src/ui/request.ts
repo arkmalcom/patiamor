@@ -1,6 +1,6 @@
 import { Bell, BellRing, CalendarCheck, Check, Eye, HeartHandshake, House, HouseHeart, Mail, MessageCircle, Send, Undo2, X, type IconNode } from 'lucide';
 import { ApiError } from '../api';
-import { CONTACT_EMAIL, type PetDetail, type PetSummary } from '../data';
+import { CONTACT_EMAIL, isExternal, type PetDetail, type PetSummary } from '../data';
 import { $, $$, html, icon, type Raw } from '../dom';
 import { formatDate, formatKm, sentence, failText, t } from '../i18n';
 import {
@@ -26,6 +26,7 @@ import {
 } from '../store';
 import { renderAuth } from './auth';
 import { openBulk } from './bulk';
+import { openExternal } from './external';
 import { listerLabel, miniFrame } from './canvas';
 import { closeSheet, openSheet } from './sheet';
 import { toast } from './toast';
@@ -39,8 +40,8 @@ import { legalLinks } from './legal-links';
 
 export const lo = (pet: PetSummary) => (pet.sex === 'hembra' ? 'la' : 'lo');
 export const listerName = (pet: PetSummary) => (pet.lister.type === 'shelter' ? pet.lister.name : t('lister.privateWho'));
-/** Only shelters take foster homes (a private lister is rehoming their own animal), one at a time. */
-export const canFoster = (pet: PetSummary) => pet.lister.type === 'shelter' && !pet.fostered;
+/** Only shelters that take requests here take foster homes (a private lister is rehoming their own animal), one at a time. */
+export const canFoster = (pet: PetSummary) => pet.lister.type === 'shelter' && !pet.fostered && !isExternal(pet);
 
 /** "+18095551234" or "8095551234" → "809-555-1234". */
 const showPhone = (p: string | null | undefined) => {
@@ -104,6 +105,8 @@ const reflection = (pet: PetSummary, kind: RequestKind) => [
 export function startRequest(petId: string, kind: RequestKind = 'adopt') {
   const pet = petCache.get(petId);
   if (!pet || activeRequestFor(petId)) return;
+  // An unclaimed shelter answers on Instagram: no sign-in, no form, no slot.
+  if (isExternal(pet)) return void openExternal(pet);
   if (!state.signedIn) return showAuth(pet);
   if (state.user?.requestsRestricted) return void openRestricted();
   if (activeRequests().length >= MAX_SLOTS) return openFull(pet);
@@ -248,7 +251,7 @@ function openForm(pet: PetSummary, initial: RequestKind) {
     </form>`;
   const footer = html`
     <button class="button button--ghost" type="button" data-cancel>${t('request.cancel')}</button>
-    <button class="button button--primary" type="submit" form="request-form" disabled data-send>${icon(Send, 18)}<span>${t('request.complete')}</span></button>`;
+    <button class="button button--primary" type="submit" form="request-form" disabled data-send>${icon(Send, 18)}<span></span></button>`;
 
   const title = (kind: RequestKind) => t(kind === 'foster' ? 'request.title.foster' : 'request.title', { name: pet.name });
   const dialog = openSheet(title(initial), body, { footer });
@@ -284,8 +287,9 @@ function openForm(pet: PetSummary, initial: RequestKind) {
     };
   };
   const phoneOk = (r: RequestForm) => (r.pref === 'correo' && !r.phone) || r.phone.replace(/\D/g, '').length >= 10;
-  const complete = (r: RequestForm) =>
-    !!(r.answers.space && r.answers.time && r.answers.cost) && (r.kind !== 'foster' || !!r.fosterLength) && (!far || !!r.travel) && r.name.length >= 2 && phoneOk(r) && r.consent;
+  /** How many of the things it asks for are still missing. */
+  const missing = (r: RequestForm) =>
+    [r.answers.space, r.answers.time, r.answers.cost, r.kind !== 'foster' || r.fosterLength, !far || r.travel, r.name.length >= 2, phoneOk(r), r.consent].filter((ok) => !ok).length;
   /** Adopting and fostering share the form; what differs follows the choice (a foster pays no adoption fee). */
   let shownKind: RequestKind | null = null;
   const showKind = (kind: RequestKind) => {
@@ -300,9 +304,9 @@ function openForm(pet: PetSummary, initial: RequestKind) {
   const sync = () => {
     const r = read();
     showKind(r.kind);
-    const ok = complete(r);
-    send.disabled = !ok;
-    $('span', send).textContent = ok ? t('request.send') : t('request.complete');
+    const n = missing(r);
+    send.disabled = n > 0;
+    $('span', send).textContent = n ? t(n === 1 ? 'request.missing1' : 'request.missingN', { n }) : t('request.send');
     $('[data-unsure]', dialog).hidden = !Object.values(r.answers).includes('pensando');
     $('[data-phone-optional]', dialog).hidden = r.pref !== 'correo';
   };
@@ -318,7 +322,7 @@ function openForm(pet: PetSummary, initial: RequestKind) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const r = read();
-    if (!complete(r)) return;
+    if (missing(r)) return;
     send.disabled = true;
     $('span', send).textContent = t('request.sending');
     error.hidden = true;

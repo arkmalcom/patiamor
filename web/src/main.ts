@@ -20,10 +20,13 @@ import { renderAccount } from './views/account';
 import { renderLegal, type LegalDoc } from './views/legal';
 import { legalLinks } from './ui/legal-links';
 import { helpInvite } from './ui/help-invite';
+import { sheltersInvite } from './ui/shelters-invite';
 import { renderDeck } from './views/deck';
 import { bindSlots, renderList, slots } from './views/list';
 import { renderPortal, type PortalView } from './views/portal';
 import { renderProfile } from './views/profile';
+import { renderShelter } from './views/shelter';
+import { renderShelters } from './views/shelters';
 import { renderSearch } from './views/search';
 import { renderCase, renderHelp } from './views/help';
 import { renderLost, renderPost } from './views/lost';
@@ -43,7 +46,7 @@ const PAW = raw(`<svg class="wordmark__paw" viewBox="84 80 344 362" aria-hidden=
 
 type Route =
   | { name: 'deck' } | { name: 'profile'; id: string } | { name: 'search'; q: string } | { name: 'list' } | { name: 'account' } | { name: 'legal'; doc: LegalDoc }
-  | { name: 'help' } | { name: 'case'; id: string } | { name: 'lost' } | { name: 'post'; id: string } | ({ name: 'portal' } & PortalView);
+  | { name: 'shelters' } | { name: 'shelter'; slug: string } | { name: 'help' } | { name: 'case'; id: string } | { name: 'lost' } | { name: 'post'; id: string } | ({ name: 'portal' } & PortalView);
 
 /** The route for an in-app path (here()): "/mascota/luna", "/refugio/x/animales?ver=adoptados"… */
 function parse(where: string): Route {
@@ -51,6 +54,7 @@ function parse(where: string): Route {
   const [, a, b, c, d] = path.split('/');
   if (a === 'mascota' && b) return { name: 'profile', id: decodeURIComponent(b) };
   if (a === 'caso' && b) return { name: 'case', id: decodeURIComponent(b) };
+  if (a === 'refugios') return b ? { name: 'shelter', slug: decodeURIComponent(b) } : { name: 'shelters' };
   if (a === 'ayudar') return { name: 'help' };
   if (a === 'perdidos') return b ? { name: 'post', id: decodeURIComponent(b) } : { name: 'lost' };
   // The shelter portal: /refugio, /refugio/registro, /refugio/<id>/editar, and the admin console under /refugio/admin
@@ -58,6 +62,7 @@ function parse(where: string): Route {
     if (b === 'registro') return { name: 'portal', view: 'registro' };
     if (b === 'admin' && c === 'pausa') return { name: 'portal', view: 'adminPaused' };
     if (b === 'admin' && c === 'reportes') return { name: 'portal', view: 'adminReports' };
+    if (b === 'admin' && c === 'instagram') return { name: 'portal', view: 'adminFeeds' };
     if (b === 'admin' && c === 'casos') return { name: 'portal', view: 'adminCases' };
     if (b === 'reglas') return { name: 'portal', view: 'rules', next: new URLSearchParams(query).get('siguiente') };
     if (b === 'admin' && c === 'adoptantes') return { name: 'portal', view: 'adminAdopters', email: new URLSearchParams(query).get('correo') };
@@ -134,6 +139,7 @@ mount(
       <p class="muted">${t('list.body')}</p>
       <div data-side-slots></div>
       ${helpInvite()}
+      ${sheltersInvite()}
       ${legalLinks()}
     </aside>
     <nav class="tabbar" aria-label="Principal">
@@ -154,15 +160,17 @@ const inlinePanel = $('[data-side-filters]');
 mount(inlinePanel, radiusPanel('inline'));
 const inline = bindRadiusPanel(inlinePanel, { mode: 'inline' });
 
-function openRadiusSheet() {
+/** Distance, place and filters. The filter button opens it further down, at the filters. */
+function openRadiusSheet(atFilters: boolean) {
   if (matchMedia('(min-width: 1100px)').matches && parse(here()).name === 'deck') {
     $<HTMLInputElement>('[data-radius]', inlinePanel).focus();
     return;
   }
   const dialog = openSheet(t('sheet.radius.title'), radiusPanel('sheet'), { footer: applyFooter() });
   bindRadiusPanel($('.radius-panel', dialog), { mode: 'sheet', onApply: closeSheet });
+  if (atFilters) $('.filters', dialog).scrollIntoView();
 }
-$$('[data-open-radius]').forEach((b) => b.addEventListener('click', openRadiusSheet));
+$$('[data-open-radius]').forEach((b) => b.addEventListener('click', () => openRadiusSheet(b.classList.contains('filters-button'))));
 
 /** Who's signed in, at a glance: an initial and a first name where "Cuenta" would be. */
 function account() {
@@ -202,7 +210,7 @@ function chrome(route: Route) {
   $$<HTMLAnchorElement>('[data-nav]').forEach((a) => {
     const active =
       a.dataset.nav === route.name ||
-      (route.name === 'profile' && a.dataset.nav === 'deck') ||
+      (['profile', 'shelters', 'shelter'].includes(route.name) && a.dataset.nav === 'deck') ||
       (['case', 'lost', 'post'].includes(route.name) && a.dataset.nav === 'help') ||
       (route.name === 'portal' && a.dataset.nav === 'account');
     if (active) a.setAttribute('aria-current', 'page');
@@ -225,6 +233,10 @@ function describe(route: Route): Page {
       return { index: true }; // legal.ts: its title and description are in the language of the text
     case 'search':
       return { title: titled(t('nav.search')), description: BRAND.description, index: false };
+    case 'shelters':
+      return {}; // shelters.ts: its title and description are set with the list
+    case 'shelter':
+      return {}; // likewise, shelter.ts, once the shelter is known
     case 'help':
       return { title: titled(t('help.title')), description: t('help.lede'), index: true };
     case 'case':
@@ -252,6 +264,10 @@ function render(route = parse(here())) {
       return renderProfile(view, route.id, { back: () => (history.length > 1 ? history.back() : explore()), openProfile });
     case 'search':
       return renderSearch(view, route.q, { openProfile });
+    case 'shelters':
+      return renderShelters(view);
+    case 'shelter':
+      return renderShelter(view, route.slug);
     case 'help':
       return renderHelp(view);
     case 'case':

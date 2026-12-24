@@ -92,7 +92,7 @@ export function renderLost(root: HTMLElement) {
       <section class="help" aria-labelledby="lost-title">
         ${rescueTabs('lost')}
         <h1 class="page-title" id="lost-title" tabindex="-1" data-focus>${t('lost.title')}</h1>
-        <p class="help__lede">${t('lost.lede')}</p>
+        <p class="lede">${t('lost.lede')}</p>
         <div class="segmented segmented--three lost-filter" role="radiogroup" aria-label="${t('lost.filter')}">
           ${FILTERS.map((f) => html`<label><input type="radio" name="lost-filter" value="${f}" ${f === filter ? 'checked' : ''} /><span>${t(`lost.filter.${f}`)}</span></label>`)}
         </div>
@@ -123,7 +123,7 @@ function page(l: LostPostDetail): Raw {
       </div>
       <div class="profile__body case__body">
         <header class="case__head">
-          <h1 class="page-title" id="post-title" tabindex="-1" data-focus>${title}</h1>
+          <h1 class="page-title page-title--long" id="post-title" tabindex="-1" data-focus>${title}</h1>
           ${kindChip(l)}
         </header>
         <dl class="lost-facts">
@@ -160,7 +160,7 @@ function gonePage(l: GonePost): Raw {
   return html`
     <section class="profile-missing profile-gone">
       <span class="mini-frame profile-gone__frame" data-frame="${frameFor(l.id)}">${coverOf(l, 'eager', false)}</span>
-      <h1 class="page-title" tabindex="-1" data-focus>${home ? t('lost.gone.home', { name: l.name ?? sentence(animal(l).toLowerCase()) }) : t('lost.gone.closed')}</h1>
+      <h1 class="page-title page-title--long" tabindex="-1" data-focus>${home ? t('lost.gone.home', { name: l.name ?? sentence(animal(l).toLowerCase()) }) : t('lost.gone.closed')}</h1>
       <p class="muted">${home ? t('lost.gone.homeBody') : t('lost.gone.closedBody', { shelter: l.shelter.name })}</p>
       <a class="button button--primary" href="/perdidos">${icon(Search, 18)}${t('lost.gone.more')}</a>
     </section>`;
@@ -191,7 +191,7 @@ export function renderPost(root: HTMLElement, id: string, deps: { back: () => vo
     mount(
       root,
       missing.has(id)
-        ? html`<section class="profile-missing"><h1 class="page-title" tabindex="-1" data-focus>${t('lost.unavailable')}</h1>
+        ? html`<section class="profile-missing"><h1 class="page-title page-title--long" tabindex="-1" data-focus>${t('lost.unavailable')}</h1>
             <p class="muted">${t('lost.unavailableBody')}</p>
             <a class="button button--outline" href="/perdidos">${icon(Search, 18)}${t('lost.gone.more')}</a></section>`
         : html`<p class="loading-note" role="status">${t('lost.loading')}</p>`,

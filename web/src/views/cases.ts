@@ -8,6 +8,7 @@ import { navigate } from '../nav';
 import { photo } from '../ui/canvas';
 import { bindPhotoEditor, photoEditor } from '../ui/photo-editor';
 import { closeSheet, openSheet } from '../ui/sheet';
+import { back } from '../ui/menu';
 import { toast } from '../ui/toast';
 
 // A shelter's help cases in the portal (owner decision, 2026-10-28): the list at /refugio/<id>/casos and each
@@ -47,7 +48,7 @@ const notFound = (root: HTMLElement) =>
 /** Why this shelter can't publish (yet), or null. */
 const blocked = (s: CaseShelter): Key | null =>
   s.status === 'suspended' ? 'cases.err.shelter_suspended' : s.status !== 'verified' ? 'cases.err.shelter_not_verified' : !s.hasDonation ? 'cases.noDonation' : null;
-const backTo = (s: CaseShelter) => (s.role === 'admin' ? '/refugio/admin/casos' : '/refugio');
+const up = (s: CaseShelter) => (s.role === 'admin' ? back('/refugio/admin/casos', t('cases.admin.title')) : back('/refugio', t('portal.title')));
 
 // ---------- The shelter's cases ----------
 
@@ -66,12 +67,12 @@ export async function renderCases(root: HTMLElement, shelterId: string) {
     root,
     html`
       <section class="portal" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="${backTo(shelter)}">${t('portal.back')}</a>
+        ${up(shelter)}
         <div class="listings__head">
           <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('cases.title')}</h1>
           <p class="portal__who">${shelter.name}</p>
         </div>
-        <p class="portal__lede">${t('cases.lede')}</p>
+        <p class="lede">${t('cases.lede')}</p>
         ${shelter.role === 'admin' ? html`<p class="portal-card__reason">${t('cases.adminNote', { shelter: shelter.name })}</p>` : ''}
         ${why ? html`<p class="portal-card__reason">${t(why)}</p>` : ''}
         ${shelter.status === 'verified' ? html`<a class="button button--primary portal__new" href="${base}/nuevo">${icon(Plus, 20)}${t('cases.add')}</a>` : ''}
@@ -87,7 +88,7 @@ export async function renderCases(root: HTMLElement, shelterId: string) {
                         <span class="listing-row__meta">${t(`help.need.${k.need}`)}${k.costDop ? ` · ${pesos(k.costDop)}` : ''}</span>
                         ${k.stale ? html`<span class="listing-row__meta case-stale">${t('cases.stale')}</span>` : ''}
                       </span>
-                      ${chip(k.status)}
+                      <span class="listing-row__status">${chip(k.status)}</span>
                     </a>
                   </li>`,
               )}
@@ -136,7 +137,7 @@ function form(root: HTMLElement, shelter: CaseShelter, pets: CasePet[], existing
     root,
     html`
       <section class="portal portal--listing" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="${list}">${t('cases.back')}</a>
+        ${back(list, t('cases.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${existing ? existing.name : t('cases.newTitle')}</h1>
         ${existing ? html`<p class="listing-status">${chip(existing.status)}</p>` : ''}
         ${shelter.role === 'admin' ? html`<p class="portal-card__reason">${t('cases.adminNote', { shelter: shelter.name })}</p>` : ''}
@@ -422,7 +423,7 @@ function endedView(root: HTMLElement, shelter: CaseShelter, k: Full) {
     root,
     html`
       <section class="portal" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="${list}">${t('cases.back')}</a>
+        ${back(list, t('cases.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${k.name}</h1>
         <p class="listing-status">${chip(k.status)}${k.endedAt ? html` <span class="muted">${formatDate(k.endedAt.slice(0, 10))}</span>` : ''}</p>
         <div class="portal-card">
@@ -454,9 +455,9 @@ export async function renderAdminCases(root: HTMLElement) {
     root,
     html`
       <section class="portal portal--admin" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="/refugio/admin">${t('portal.back')}</a>
+        ${back('/refugio/admin', t('admin.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('cases.admin.title')}</h1>
-        <p class="portal__lede">${t('cases.admin.lede')}</p>
+        <p class="lede">${t('cases.admin.lede')}</p>
         ${shelters.length
           ? html`<ul class="portal-list">
               ${shelters.map(

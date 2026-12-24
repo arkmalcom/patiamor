@@ -9,6 +9,7 @@ import { photo } from '../ui/canvas';
 import { bindPhotoEditor, photoEditor } from '../ui/photo-editor';
 import { bindPlacePick, placePick } from '../ui/place-pick';
 import { closeSheet, openSheet } from '../ui/sheet';
+import { back } from '../ui/menu';
 import { toast } from '../ui/toast';
 import { kindChip, lostTitle } from './lost';
 
@@ -47,7 +48,7 @@ const notFound = (root: HTMLElement) =>
 /** Why this shelter can't publish (yet), or null. */
 const blocked = (s: LostShelter): Key | null =>
   s.status === 'suspended' ? 'lostp.err.shelter_suspended' : s.status !== 'verified' ? 'lostp.err.shelter_not_verified' : !s.hasPhone ? 'lostp.noPhone' : null;
-const backTo = (s: LostShelter) => (s.role === 'admin' ? '/refugio/admin/casos' : '/refugio');
+const up = (s: LostShelter) => (s.role === 'admin' ? back('/refugio/admin/casos', t('cases.admin.title')) : back('/refugio', t('portal.title')));
 const today = () => new Date().toISOString().slice(0, 10);
 
 // ---------- The shelter's posts ----------
@@ -67,12 +68,12 @@ export async function renderLostPosts(root: HTMLElement, shelterId: string) {
     root,
     html`
       <section class="portal" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="${backTo(shelter)}">${t('portal.back')}</a>
+        ${up(shelter)}
         <div class="listings__head">
           <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('lostp.title')}</h1>
           <p class="portal__who">${shelter.name}</p>
         </div>
-        <p class="portal__lede">${t('lostp.lede')}</p>
+        <p class="lede">${t('lostp.lede')}</p>
         ${shelter.role === 'admin' ? html`<p class="portal-card__reason">${t('cases.adminNote', { shelter: shelter.name })}</p>` : ''}
         ${why ? html`<p class="portal-card__reason">${t(why)}</p>` : ''}
         ${shelter.status === 'verified' ? html`<a class="button button--primary portal__new" href="${base}/nuevo">${icon(Plus, 20)}${t('lostp.add')}</a>` : ''}
@@ -88,7 +89,7 @@ export async function renderLostPosts(root: HTMLElement, shelterId: string) {
                         <span class="listing-row__meta">${kindChip(l)} ${l.place ? `${l.place.name} · ` : ''}${formatDate(l.seenOn)}</span>
                         ${l.expired ? html`<span class="listing-row__meta case-stale">${t('lostp.expired')}</span>` : ''}
                       </span>
-                      ${chip(l.status)}
+                      <span class="listing-row__status">${chip(l.status)}</span>
                     </a>
                   </li>`,
               )}
@@ -136,7 +137,7 @@ function form(root: HTMLElement, shelter: LostShelter, existing: Full | null) {
     root,
     html`
       <section class="portal portal--listing" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="${list}">${t('lostp.back')}</a>
+        ${back(list, t('lostp.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${existing ? (existing.name ?? lostTitle(existing)) : t('lostp.newTitle')}</h1>
         ${existing ? html`<p class="listing-status">${chip(existing.status)}${existing.endedAt ? html` <span class="muted">${formatDate(existing.endedAt.slice(0, 10))}</span>` : ''}</p>` : ''}
         ${shelter.role === 'admin' ? html`<p class="portal-card__reason">${t('cases.adminNote', { shelter: shelter.name })}</p>` : ''}

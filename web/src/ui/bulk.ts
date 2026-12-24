@@ -57,7 +57,8 @@ function openForm() {
   const user = state.user;
   const body: Raw = html`
     <form class="bulk" id="bulk-form" novalidate>
-      <p class="bulk__lede">${t('bulk.lede')}</p>
+      <p class="lede">${t('bulk.lede')}</p>
+      <p class="muted">${t('bulk.external')}</p>
       <div class="bulk__how">
         <h3 class="bulk__how-title">${t('bulk.how')}</h3>
         <ol class="bulk__steps">${steps.map((k) => html`<li>${t(k)}</li>`)}</ol>

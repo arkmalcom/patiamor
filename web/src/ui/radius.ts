@@ -43,8 +43,8 @@ const VIEW = 150; // half the viewBox
 const MIN_R = 22; // keep markers (and house counts) clear of the person's own dot
 const NUDGE = 9; // how far a marker may move from its true position before it merges instead
 const HOUSE = 'M-8 0.5 L0 -8 L8 0.5 H6 V7.5 H-6 V0.5 Z';
-const bubbleR = (n: number) => (n < 10 ? 8 : n < 100 ? 9.5 : 11.5);
-const footprint = (m: Pick<Marker, 'kind' | 'members'>) => (m.kind === 'dot' ? 6.5 : m.kind === 'house' ? 13 : bubbleR(m.members.length));
+const bubbleR = (n: number) => (n < 10 ? 9.5 : n < 100 ? 11 : 13.5);
+const footprint = (m: Pick<Marker, 'kind' | 'members'>) => (m.kind === 'dot' ? 6.5 : m.kind === 'house' ? 14.5 : bubbleR(m.members.length));
 
 /** Where the person's own dot is on screen. */
 const you = (v: View): [number, number] => [-v.cx * v.z, -v.cy * v.z];
@@ -141,7 +141,7 @@ function dots(list: Marker[]): Raw {
     }
     if (m.kind === 'house') {
       const l = m.members[0].pet.lister;
-      return html`<g class="radar__house" data-m="${i}" role="button" tabindex="0" data-frame="${frameFor(l.type === 'shelter' ? l.id : '')}" transform="translate(${x} ${y})"><title data-m-title></title><path d="${HOUSE}" /><g class="radar__badge" data-m-badge><rect x="2" y="-13" height="10" rx="5" /><text y="-8" data-m-n></text></g></g>`;
+      return html`<g class="radar__house" data-m="${i}" role="button" tabindex="0" data-frame="${frameFor(l.type === 'shelter' ? l.id : '')}" transform="translate(${x} ${y})"><title data-m-title></title><path d="${HOUSE}" /><g class="radar__badge" data-m-badge><rect x="1" y="-15" height="13" rx="6.5" /><text y="-8.3" data-m-n></text></g></g>`;
     }
     return html`<g class="radar__bubble" data-m="${i}" role="button" tabindex="0" transform="translate(${x} ${y})"><title data-m-title></title><circle r="${m.r}" /><text class="radar__bubble-n" y="0.5" data-m-n></text></g>`;
   })}`;
@@ -298,10 +298,10 @@ export function bindRadiusPanel(root: HTMLElement, { mode, onApply }: BindOpts) 
       $('[data-m-n]', el).textContent = countText;
       if (m.kind === 'house') {
         // The count rides on the roof's corner as a small ink badge, sized to its digits.
-        const w = 6 + countText.length * 5;
+        const w = 7 + countText.length * 6.5;
         $('[data-m-badge]', el).toggleAttribute('hidden', !countText);
         $('[data-m-badge] rect', el).setAttribute('width', String(w));
-        $('[data-m-badge] text', el).setAttribute('x', String(2 + w / 2));
+        $('[data-m-badge] text', el).setAttribute('x', String(1 + w / 2));
       }
       // The map ends at RADIUS_MAX: animals past it sit on the rim, in their direction, and say how far they are.
       const nearest = Math.min(...m.members.map((q) => q.km));

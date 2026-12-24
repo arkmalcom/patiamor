@@ -47,18 +47,17 @@ function filled(s: MyRequest, compact: boolean): Raw {
     </li>`;
 }
 
-const empty = (compact: boolean) => html`
+const empty = html`
   <li class="slot slot--empty">
     <span class="slot__blank" aria-hidden="true"></span>
-    <div class="slot__text">
-      <p class="slot__name slot__name--empty">${t('list.empty')}</p>
-      ${compact ? '' : html`<p class="muted">${t('list.emptyHint')}</p>`}
-    </div>
+    <p class="slot__name slot__name--empty">${t('list.empty')}</p>
   </li>`;
 
+/** The requests in progress. The side panel (compact) draws the free places too; Mi lista has the painted house for that. */
 export function slots(compact = false): Raw {
   const open = activeRequests();
-  return html`<ol class="slots ${compact ? 'slots--compact' : ''}">${Array.from({ length: MAX_SLOTS }, (_, i) => (open[i] ? filled(open[i], compact) : empty(compact)))}</ol>`;
+  if (!compact) return open.length ? html`<ol class="slots">${open.map((s) => filled(s, false))}</ol>` : html``;
+  return html`<ol class="slots slots--compact">${Array.from({ length: MAX_SLOTS }, (_, i) => (open[i] ? filled(open[i], true) : empty))}</ol>`;
 }
 
 /** Under the slots: "¿Quieres adoptar a más de tres?", or where their special request stands. */
@@ -166,8 +165,8 @@ export function renderList(root: HTMLElement, deps: ListDeps) {
           ? passed()
           : html`
               ${casa()}
-              <p class="list-view__lede">${t('list.body')}</p>
-              ${!state.signedIn && !open.length ? html`<p class="sample-note">${t('list.signedOut')}</p>` : ''}
+              <p class="lede">${t('list.body')}</p>
+              ${!state.signedIn && !open.length ? html`<p class="list-view__enter"><a href="/cuenta">${t('list.signedOut')}</a></p>` : ''}
               ${slots()}
               ${bulkSection()}
               ${ended()}

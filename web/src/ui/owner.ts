@@ -14,7 +14,7 @@ export function openOwnerRequest() {
   const user = state.user;
   const body: Raw = html`
     <form class="bulk" id="owner-form" novalidate>
-      <p class="bulk__lede">${t('owner.lede')}</p>
+      <p class="lede">${t('owner.lede')}</p>
       <label class="field">
         <span class="field__label">${t('owner.shelterName')}</span>
         <input class="field__input" name="shelterName" maxlength="80" autocomplete="organization" required />
