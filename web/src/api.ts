@@ -123,7 +123,7 @@ export interface PortalShelter {
   /** Its accounts wait for an admin to confirm them: the page was claimed with a code. Also only in that answer. */
   donationsHeld?: boolean;
   /** Its Instagram account, if we know it, and whether its posts are read (only in the one-shelter answer). */
-  feed?: { handle: string; status: 'no_permission' | 'active' | 'paused' | 'removed'; checkedAt: string | null } | null;
+  feed?: { handle: string; status: 'no_permission' | 'active' | 'removed'; checkedAt: string | null } | null;
 }
 
 /** What Patiamor needs to verify a shelter. Private: never shown to adopters. */
@@ -406,6 +406,8 @@ export interface ShelterListItem {
   status: 'verified' | 'unclaimed';
   instagram: string | null;
   place: Place;
+  /** When its Instagram posts were last read; null when they aren't, or when the last check failed. */
+  checkedAt: string | null;
   animals: number;
 }
 export interface ShelterPage extends Omit<ShelterListItem, 'animals'> {
@@ -415,7 +417,6 @@ export interface ShelterPage extends Omit<ShelterListItem, 'animals'> {
   visitHours: string | null;
   phone: string | null;
   donation: Donation | null;
-  checkedAt: string | null;
 }
 
 export type ClaimStatus = 'open' | 'review' | 'approved' | 'declined';
@@ -437,7 +438,7 @@ export interface AdminFeed {
   place: string | null;
   shelterStatus: ShelterStatus;
   /** 'no_permission': the shelter hasn't said yes to its posts being read. */
-  status: 'no_permission' | 'active' | 'paused';
+  status: 'no_permission' | 'active';
   note: string | null;
   checkedAt: string | null;
   lastError: string | null;
@@ -466,6 +467,8 @@ export interface AdminAccounts {
   shelter: AdminClaim['shelter'];
   who: { name: string | null; email: string };
   donation: Donation;
+  /** Goes back with the confirmation, to say which accounts were on screen. */
+  seen: string;
 }
 /** `permitted`: the shelter said yes to its posts being read; the note says who, how and when. */
 export interface FeedAdd {
@@ -637,7 +640,7 @@ export const api = {
     call<{ feed: NonNullable<PortalShelter['feed']> }>(`/api/portal/shelters/${encodeURIComponent(shelterId)}/feed`, 'PUT', { active }).then((r) => r.feed),
   adminFeeds: () => call<{ problem: FeedProblem; feeds: AdminFeed[]; review: AdminPost[]; claims: AdminClaim[]; accounts: AdminAccounts[] }>('/api/admin/feeds', 'GET', undefined, true),
   adminAddFeed: (form: FeedAdd) => call<{ feed: AdminFeed }>('/api/admin/feeds', 'POST', form).then((r) => r.feed),
-  adminSetFeed: (shelterId: string, change: { status?: 'active' | 'paused'; note?: string }) =>
+  adminSetFeed: (shelterId: string, change: { status?: 'no_permission' | 'active'; note?: string }) =>
     call<{ feed: AdminFeed }>(`/api/admin/feeds/${encodeURIComponent(shelterId)}`, 'PUT', change).then((r) => r.feed),
   adminCheckFeed: (shelterId: string) => call<{ found: number; waiting: number }>(`/api/admin/feeds/${encodeURIComponent(shelterId)}/check`, 'POST', {}),
   adminRemoveFeed: (shelterId: string) => call<{ removed: number }>(`/api/admin/feeds/${encodeURIComponent(shelterId)}/remove`, 'POST', {}),
@@ -645,7 +648,7 @@ export const api = {
   adminDiscardPost: (id: string) => call<{ discarded: true }>(`/api/admin/posts/${encodeURIComponent(id)}/discard`, 'POST', {}),
   adminDecideClaim: (id: string, action: 'approve' | 'decline', note?: string) =>
     call<{ claim: Claim }>(`/api/admin/claims/${encodeURIComponent(id)}`, 'POST', { action, note }).then((r) => r.claim),
-  adminConfirmAccounts: (shelterId: string) => call<{ confirmed: true }>(`/api/admin/accounts/${encodeURIComponent(shelterId)}/confirm`, 'POST', {}),
+  adminConfirmAccounts: (shelterId: string, seen: string) => call<{ confirmed: true }>(`/api/admin/accounts/${encodeURIComponent(shelterId)}/confirm`, 'POST', { seen }),
   adminDecision: (id: string, action: 'verify' | 'reject' | 'suspend', reason?: string) =>
     call<{ shelter: { id: string; status: ShelterStatus } }>(`/api/admin/shelters/${encodeURIComponent(id)}/decision`, 'POST', { action, reason }),
 };

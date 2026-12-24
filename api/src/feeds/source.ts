@@ -20,7 +20,8 @@ export interface FeedPage {
   next: string | null;
 }
 
-/** `claimCode` is only for the made-up feed, whose bio has to contain it (or not) on purpose. */
+/** With `claimCode` (someone is claiming the shelter's page) only the bio comes back, and no post is asked for: the
+ *  shelter may not have said yes to that. The code itself is for the made-up feed, whose bio has it (or not) on purpose. */
 export type ReadFeed = (env: import('../env').Env, handle: string, o?: { after?: string | null; claimCode?: string }) => Promise<FeedPage>;
 
 /** Why a source couldn't answer. 'token': refused our credentials. 'later': a limit, nobody's fault, try again.

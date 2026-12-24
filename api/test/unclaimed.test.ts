@@ -9,6 +9,14 @@ import { api, ORIGIN, signIn } from './helpers';
 // asks to leave is gone at once.
 
 const GAZCUE = '?lat=18.47&lng=-69.9';
+/** Makes an imported animal a draft in the review queue. Returns its post. */
+async function inReview(shelterId: string, petId: string) {
+  await env.DB.batch([
+    env.DB.prepare("UPDATE pets SET status = 'draft', published_at = NULL WHERE id = ?").bind(petId),
+    env.DB.prepare("INSERT INTO feed_posts (id, shelter_id, url, posted_at, caption, caption_hash, state, reason, pet_id) VALUES ('post-' || ?1, ?2, 'u', '2026-12-01T00:00:00Z', 'Un texto', 'h', 'review', 'unsure', ?1)").bind(petId, shelterId),
+  ]);
+  return `post-${petId}`;
+}
 /** An imported animal whose post said little: no sex, size, energy or age. */
 async function imported(shelter: { id: string; adder: { id: string } }, name = 'Sin Datos', over = '') {
   const id = `imp-${crypto.randomUUID().slice(0, 8)}`;
@@ -68,6 +76,16 @@ describe('an unclaimed shelter and its animals', () => {
     const page = (await api(`/api/shelters/${s.id}`)).json;
     expect(page.shelter).toMatchObject({ status: 'unclaimed', instagram: s.handle, phone: null, visitHours: null, donation: null, checkedAt: null });
     expect(page.pets.map((p: { id: string }) => p.id)).toEqual([id]);
+    // Both say when its posts were last read; a check that failed read nothing.
+    for (const [error, checkedAt] of [['not_found', null], [null, '2026-12-20T00:00:00Z']]) {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE shelter_feeds SET checked_at = '2026-12-20T00:00:00Z', last_error = ? WHERE shelter_id = ?").bind(error, s.id),
+        env.DB.prepare('UPDATE catalog_version SET v = v + 1'),
+      ]);
+      forgetCatalogVersion();
+      expect((await api(`/api/shelters/${s.id}`)).json.shelter.checkedAt).toBe(checkedAt);
+      expect((await api('/api/shelters')).json.shelters.find((x: { id: string }) => x.id === s.id).checkedAt).toBe(checkedAt);
+    }
     expect((await api('/api/shelters/no-existe')).status).toBe(404);
     const preview = await (await import('cloudflare:workers')).exports.default.fetch(new Request(`${ORIGIN}/refugios/${s.id}`));
     expect(await preview.text()).toContain(`Refugio ${s.id}`);
@@ -165,10 +183,10 @@ describe('the admin console for feeds', () => {
     const { shelterId: id, slug } = made.json.feed;
     expect((await api(`/api/shelters/${slug}`)).json).toMatchObject({ shelter: { status: 'unclaimed', instagram: 'sin.permiso.ejemplo', checkedAt: null }, pets: [] });
     expect((await api(`/api/admin/feeds/${id}/check`, { method: 'POST', cookie, body: {} })).json).toEqual({ error: 'not_active' });
-    expect((await api(`/api/admin/feeds/${id}`, { method: 'PUT', cookie, body: { status: 'paused' } })).json).toEqual({ error: 'not_active' });
+    expect((await api(`/api/admin/feeds/${id}`, { method: 'PUT', cookie, body: { status: 'removed' } })).json).toEqual({ error: 'invalid_status' });
   });
 
-  it('starts reading only with a note of who said yes, and keeps a record of it', async () => {
+  it('starts reading only with a note of who said yes, keeps a record of it, and once stopped needs a new one', async () => {
     const { cookie, id: adminId } = await signIn({ admin: true });
     const s = await unclaimed({ feed: 'no_permission' });
     const put = (body: Record<string, unknown>) => api(`/api/admin/feeds/${s.id}`, { method: 'PUT', cookie, body });
@@ -179,9 +197,11 @@ describe('the admin console for feeds', () => {
     expect((await put({ status: 'active', note: 'Marta dijo que sí por WhatsApp.' })).json.feed).toMatchObject({ status: 'active', note: 'Marta dijo que sí por WhatsApp.' });
     expect(await env.DB.prepare('SELECT added_by FROM shelter_feeds WHERE shelter_id = ?').bind(s.id).first()).toEqual({ added_by: adminId });
     expect(await env.DB.prepare("SELECT note FROM admin_actions WHERE subject_id = ? AND action = 'feed.permission'").bind(s.id).first()).toEqual({ note: 'Marta dijo que sí por WhatsApp.' });
-    // Pausing and resuming needs no new yes.
-    expect((await put({ status: 'paused' })).json.feed.status).toBe('paused');
-    expect((await put({ status: 'active' })).json.feed.status).toBe('active');
+    // Stopped, the drafts it left can't be published any more.
+    const draft = await inReview(s.id, await imported(s));
+    expect((await put({ status: 'no_permission' })).json.feed).toMatchObject({ status: 'no_permission', review: 0, note: 'Marta dijo que sí por WhatsApp.' });
+    expect((await api(`/api/admin/posts/${draft}/publish`, { method: 'POST', cookie, body: {} })).status).toBe(404);
+    expect((await put({ status: 'active' })).json).toEqual({ error: 'note_required' });
   });
 
   it('adds a shelter that already said yes, and its first check fills the page from its bio', async () => {
@@ -247,7 +267,7 @@ describe('the admin console for feeds', () => {
 });
 
 describe("the owner's switch for reading their Instagram", () => {
-  it('on is the yes; off takes it back, forgets the posts nobody read, and an admin needs a new yes', async () => {
+  it('on is the yes; off takes it back, forgets what was not published, and an admin needs a new yes', async () => {
     const s = await unclaimed({ status: 'verified', feed: 'no_permission' });
     const owner = await signIn();
     await env.DB.prepare("INSERT INTO shelter_members (shelter_id, user_id, role) VALUES (?, ?, 'owner')").bind(s.id, owner.id).run();
@@ -262,11 +282,17 @@ describe("the owner's switch for reading their Instagram", () => {
       env.DB.prepare("INSERT INTO feed_posts (id, shelter_id, url, posted_at, caption, caption_hash, state, pet_id) VALUES (?, ?, 'u', '2026-12-01T00:00:00Z', 'Un texto', 'h', ?, ?)").bind(id, s.id, state, pet).run();
     await add(`waits-${s.id}`, 'new', null);
     await add(`shown-${s.id}`, 'published', animal);
-    expect((await set(false)).json.feed.status).toBe('no_permission');
+    const draft = await inReview(s.id, await imported(s, 'Borrador'));
+    await env.DB.prepare("UPDATE shelter_feeds SET checked_at = '2026-12-20T00:00:00Z' WHERE shelter_id = ?").bind(s.id).run();
+    expect((await set(false)).json.feed).toMatchObject({ status: 'no_permission', checkedAt: null });
     expect((await env.DB.prepare('SELECT id FROM feed_posts WHERE shelter_id = ?').bind(s.id).all()).results).toEqual([{ id: `shown-${s.id}` }]);
-    expect((await api(`/api/shelters/${s.id}`)).json.pets).toHaveLength(1);
+    expect((await env.DB.prepare('SELECT id FROM pets WHERE shelter_id = ?').bind(s.id).all()).results).toEqual([{ id: animal }]);
+    forgetCatalogVersion();
+    expect((await api(`/api/shelters/${s.id}`)).json).toMatchObject({ shelter: { checkedAt: null }, pets: [{ id: animal }] });
+    expect((await api('/api/shelters')).json.shelters.find((x: { id: string }) => x.id === s.id)).toMatchObject({ checkedAt: null, animals: 1 });
 
     const admin = await signIn({ admin: true });
+    expect((await api(`/api/admin/posts/${draft}/publish`, { method: 'POST', cookie: admin.cookie, body: {} })).status).toBe(404);
     expect((await api(`/api/admin/feeds/${s.id}`, { method: 'PUT', cookie: admin.cookie, body: { status: 'active' } })).json).toEqual({ error: 'note_required' });
   });
 });

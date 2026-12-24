@@ -66,5 +66,5 @@ export const readSample: ReadFeed = async (_env, handle, o = {}) => {
   if (!a) throw new FeedError('not_found');
   const bio = handle === 'huellas.sol.ejemplo' && o.claimCode ? `${a.bio} ${o.claimCode}` : a.bio;
   const posts = a.posts.map(({ daysAgo, ...p }): FeedPost => ({ ...p, postedAt: isoIn(-daysAgo * 86_400_000) }));
-  return { account: { handle, name: a.name, bio, website: a.website }, posts: o.after ? [] : posts, next: null };
+  return { account: { handle, name: a.name, bio, website: a.website }, posts: o.after || o.claimCode ? [] : posts, next: null };
 };

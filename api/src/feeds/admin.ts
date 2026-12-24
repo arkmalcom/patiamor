@@ -3,7 +3,7 @@ import { nowIso } from '../auth/crypto';
 import { hasEmailBudget, sendClaimDecisionEmail } from '../auth/email';
 import { appOrigin } from '../auth/routes';
 import { forgetCatalogVersion } from '../cache';
-import { ACCOUNTS_WAIT } from '../donations';
+import { ACCOUNTS_SEEN, ACCOUNTS_WAIT } from '../donations';
 import type { AppContext } from '../env';
 import { photoUrl } from '../pets';
 import { placeById } from '../places';
@@ -11,7 +11,7 @@ import { text, uniqueSlug } from '../portal';
 import { approveClaim, claimView, type ClaimRow } from './claims';
 import { parseHandle } from './instagram';
 import { FeedError } from './source';
-import { checkFeed, dropPets, feedSource, readWaiting } from './sync';
+import { checkFeed, dropPets, feedSource, readWaiting, stopReading } from './sync';
 
 // The admin side of the feeds (docs/aggregator.md): the shelters' Instagram accounts and which of them are read, the
 // drafts they leave for a person to look at, claims that need an admin to decide, and the bank accounts of shelters
@@ -59,9 +59,7 @@ feedAdmin.get('/feeds', async (c) => {
       .all<Record<string, string | null>>(),
     db
       .prepare(
-        `SELECT s.id, s.name AS shelter, s.slug, s.donation_note, f.handle, u.name, u.email,
-                (SELECT json_group_array(json_object('bank', a.bank, 'accountType', a.account_type, 'account', a.account, 'holder', a.holder, 'holderId', a.holder_id))
-                   FROM (SELECT * FROM shelter_donation_accounts WHERE shelter_id = s.id ORDER BY position) a) AS accounts
+        `SELECT s.id, s.name AS shelter, s.slug, f.handle, u.name, u.email, ${ACCOUNTS_SEEN} AS seen
            FROM shelters s JOIN shelter_claims c ON c.shelter_id = s.id AND c.status = 'approved' JOIN users u ON u.id = c.user_id LEFT JOIN shelter_feeds f ON f.shelter_id = s.id
           WHERE ${ACCOUNTS_WAIT} ORDER BY s.name LIMIT 100`,
       )
@@ -93,7 +91,8 @@ feedAdmin.get('/feeds', async (c) => {
     accounts: held.map((r) => ({
       shelter: { id: r.id, name: r.shelter, slug: r.slug, handle: r.handle },
       who: { name: r.name, email: r.email },
-      donation: { accounts: JSON.parse(r.accounts!), note: r.donation_note },
+      donation: JSON.parse(r.seen!),
+      seen: r.seen,
     })),
   });
 });
@@ -130,8 +129,8 @@ feedAdmin.post('/feeds', async (c) => {
   return c.json({ feed: await feedFor(db, id) }, 201);
 });
 
-// Starts reading an account once its shelter says yes (the note says who, how and when), pauses or resumes it, or
-// changes the note. A removed one stays removed.
+// Starts reading an account once its shelter says yes (the note says who, how and when), stops reading it (to start
+// again it takes a new yes), or changes the note. A removed one stays removed.
 feedAdmin.put('/feeds/:shelterId', async (c) => {
   const admin = c.get('user')!;
   const id = c.req.param('shelterId');
@@ -139,12 +138,12 @@ feedAdmin.put('/feeds/:shelterId', async (c) => {
   const feed = await db.prepare('SELECT status FROM shelter_feeds WHERE shelter_id = ?').bind(id).first<{ status: string }>();
   if (!feed) return c.json({ error: 'not_found' }, 404);
   const b = await c.req.json<{ status?: unknown; note?: unknown }>().catch(() => ({}) as { status?: unknown; note?: unknown });
-  if (b.status !== undefined && b.status !== 'active' && b.status !== 'paused') return c.json({ error: 'invalid_status' }, 400);
+  if (b.status !== undefined && b.status !== 'active' && b.status !== 'no_permission') return c.json({ error: 'invalid_status' }, 400);
   if (feed.status === 'removed') return c.json({ error: 'removed_by_request' }, 409);
   const note = b.note === undefined ? undefined : text(b.note, 500) || null;
   const saysYes = feed.status === 'no_permission' && b.status === 'active';
   if (saysYes && !note) return c.json({ error: 'note_required' }, 400);
-  if (feed.status === 'no_permission' && b.status === 'paused') return c.json({ error: 'not_active' }, 409);
+  if (b.status === 'no_permission') await stopReading(c.env, id);
   await db.batch([
     db
       .prepare('UPDATE shelter_feeds SET status = coalesce(?, status), note = CASE WHEN ? THEN ? ELSE note END, added_by = CASE WHEN ? THEN ? ELSE added_by END WHERE shelter_id = ?')
@@ -176,7 +175,7 @@ feedAdmin.post('/feeds/:shelterId/check', async (c) => {
 });
 
 // The shelter asked to be taken off: its animals, their photos and the kept captions are deleted at once, the page
-// is hidden, and the account is never read again. Only for unclaimed shelters: a claimed one pauses its own feed.
+// is hidden, and the account is never read again. Only for unclaimed shelters: a claimed one has its own switch.
 feedAdmin.post('/feeds/:shelterId/remove', async (c) => {
   const id = c.req.param('shelterId');
   const adminUser = c.get('user')!;
@@ -190,6 +189,11 @@ feedAdmin.post('/feeds/:shelterId/remove', async (c) => {
     .bind(now, id)
     .all();
   if (!gate.results.length) return c.json({ error: 'claimed' }, 409);
+  // The account and its posts first: without them, a check or a reading in progress can't add anything.
+  await db.batch([
+    db.prepare("UPDATE shelter_feeds SET status = 'removed' WHERE shelter_id = ?").bind(id),
+    db.prepare('DELETE FROM feed_posts WHERE shelter_id = ?').bind(id),
+  ]);
   let removed = 0;
   for (;;) {
     const { results } = await db.prepare('SELECT id FROM pets WHERE shelter_id = ? LIMIT 200').bind(id).all<{ id: string }>();
@@ -197,8 +201,6 @@ feedAdmin.post('/feeds/:shelterId/remove', async (c) => {
     removed += await dropPets(c.env, results.map((r) => r.id));
   }
   await db.batch([
-    db.prepare("UPDATE shelter_feeds SET status = 'removed' WHERE shelter_id = ?").bind(id),
-    db.prepare('DELETE FROM feed_posts WHERE shelter_id = ?').bind(id),
     db.prepare("UPDATE shelter_claims SET status = 'declined', decision_note = 'El refugio pidió salir de la app.', decided_at = ? WHERE shelter_id = ? AND status IN ('open', 'review')").bind(now, id),
     log(db, adminUser.id, 'feed.remove', 'shelter', id, `${removed} animals`),
   ]);
@@ -265,12 +267,14 @@ feedAdmin.post('/claims/:id', async (c) => {
 });
 
 // An admin asked the shelter, somewhere other than the app, and these accounts (and the person who gave them) are its
-// own: from here on they show, and changing them later needs nobody's OK, as with any verified shelter.
+// own: from here on they show, and changing them later needs nobody's OK, as with any verified shelter. `seen` is what
+// the admin had on screen: accounts or a note changed since then have to be looked at first.
 feedAdmin.post('/accounts/:shelterId/confirm', async (c) => {
   const id = c.req.param('shelterId');
   const db = c.env.DB;
-  const { results } = await db.prepare(`UPDATE shelters AS s SET donations_held = 0, updated_at = ? WHERE s.id = ? AND ${ACCOUNTS_WAIT} RETURNING id`).bind(nowIso(), id).all();
-  if (!results.length) return c.json({ error: 'not_found' }, 404);
+  const b = await c.req.json<{ seen?: unknown }>().catch(() => ({}) as { seen?: unknown });
+  const { results } = await db.prepare(`UPDATE shelters AS s SET donations_held = 0, updated_at = ? WHERE s.id = ? AND ${ACCOUNTS_WAIT} AND ${ACCOUNTS_SEEN} = ? RETURNING id`).bind(nowIso(), id, String(b.seen)).all();
+  if (!results.length) return (await db.prepare(`SELECT 1 FROM shelters s WHERE s.id = ? AND ${ACCOUNTS_WAIT}`).bind(id).first()) ? c.json({ error: 'changed' }, 409) : c.json({ error: 'not_found' }, 404);
   await log(db, c.get('user')!.id, 'accounts.confirm', 'shelter', id).run();
   forgetCatalogVersion();
   return c.json({ confirmed: true });

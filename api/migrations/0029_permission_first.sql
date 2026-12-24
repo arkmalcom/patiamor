@@ -8,19 +8,19 @@ CREATE TABLE shelter_feeds_new (
   shelter_id TEXT PRIMARY KEY REFERENCES shelters (id) ON DELETE CASCADE,
   handle     TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- the Instagram username, without the @
   -- 'no_permission': we link to the account and don't read it. 'active': the shelter said yes, its posts are read.
-  -- 'paused': an admin stopped the reading for now. 'removed': the shelter asked to leave; the row stays so the
-  -- account can't be added again.
-  status     TEXT NOT NULL DEFAULT 'no_permission' CHECK (status IN ('no_permission', 'active', 'paused', 'removed')),
+  -- 'removed': the shelter asked to leave; the row stays so the account can't be added again.
+  status     TEXT NOT NULL DEFAULT 'no_permission' CHECK (status IN ('no_permission', 'active', 'removed')),
   note       TEXT,                                  -- for admins: who said yes, how and when
-  checked_at TEXT,                                  -- null: never checked
+  checked_at TEXT,                                  -- null: never checked since its reading (last) started
   last_error TEXT,                                  -- why the last check failed; null when it worked
   -- Who turned the reading on: an admin with the shelter's yes, or its owner. Imported animals are listed in their name.
   added_by   TEXT REFERENCES users (id),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
   CHECK (added_by IS NOT NULL OR status IN ('no_permission', 'removed'))
 );
+-- 'paused' is gone: whoever stops the reading, starting it again takes the shelter's yes.
 INSERT INTO shelter_feeds_new (shelter_id, handle, status, note, checked_at, last_error, added_by, created_at)
-  SELECT shelter_id, handle, status, note, checked_at, last_error, added_by, created_at FROM shelter_feeds;
+  SELECT shelter_id, handle, CASE status WHEN 'paused' THEN 'no_permission' ELSE status END, note, checked_at, last_error, added_by, created_at FROM shelter_feeds;
 DROP TABLE shelter_feeds;
 ALTER TABLE shelter_feeds_new RENAME TO shelter_feeds;
 CREATE INDEX shelter_feeds_due ON shelter_feeds (status, checked_at);

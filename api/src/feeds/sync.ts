@@ -80,15 +80,16 @@ export async function feedStep(env: Env, deps: Deps = realDeps): Promise<string>
  *  read again, posts that are gone take their animals down. Returns how many new posts it found. */
 export async function checkFeed(env: Env, feed: { shelter_id: string; handle: string; checked_at: string | null }, source: ReadFeed): Promise<number> {
   const db = env.DB;
-  const claimed = await db.prepare('UPDATE shelter_feeds SET checked_at = ? WHERE shelter_id = ? AND checked_at IS ? RETURNING shelter_id').bind(nowIso(), feed.shelter_id, feed.checked_at).all();
-  if (!claimed.results.length) return 0; // someone else is checking it
+  const claimed = await db.prepare("UPDATE shelter_feeds SET checked_at = ? WHERE shelter_id = ? AND status = 'active' AND checked_at IS ? RETURNING shelter_id").bind(nowIso(), feed.shelter_id, feed.checked_at).all();
+  if (!claimed.results.length) return 0; // someone else is checking it, or it's no longer read
   const horizon = isoIn(-FIRST_DAYS * DAY);
   // A feed that has never kept a post gets the long first look, even if an earlier check failed (checked_at is set then).
+  // So does one whose reading starts again: stopping forgot posts and cleared checked_at.
   const kept = await db
     .prepare("SELECT count(*) AS n, min(CASE WHEN state IN ('published', 'review') THEN posted_at END) AS listed FROM feed_posts WHERE shelter_id = ?")
     .bind(feed.shelter_id)
     .first<{ n: number; listed: string | null }>();
-  const until = kept?.n ? (kept.listed ?? nowIso()) : horizon;
+  const until = kept?.n && feed.checked_at ? (kept.listed ?? nowIso()) : horizon;
   const seen: FeedPost[] = [];
   let account: FeedPage['account'] | null = null;
   let after: string | null = null;
@@ -101,7 +102,7 @@ export async function checkFeed(env: Env, feed: { shelter_id: string; handle: st
       if (!after || got.posts.some((p) => p.postedAt <= until)) break;
     }
   } catch (err) {
-    await db.prepare('UPDATE shelter_feeds SET last_error = ? WHERE shelter_id = ?').bind(err instanceof FeedError ? err.kind : 'other', feed.shelter_id).run();
+    await db.prepare("UPDATE shelter_feeds SET last_error = ? WHERE shelter_id = ? AND status = 'active'").bind(err instanceof FeedError ? err.kind : 'other', feed.shelter_id).run();
     throw err;
   }
   // Posts older than the oldest one we saw can't be told apart from "not in this page", so only newer ones can be gone.
@@ -111,6 +112,7 @@ export async function checkFeed(env: Env, feed: { shelter_id: string; handle: st
     .bind(feed.shelter_id, from)
     .all<{ id: string; caption_hash: string; state: string; pet_id: string | null; missing_at: string | null }>();
   const byId = new Map(known.map((k) => [k.id, k]));
+  // Below, captions and photo links are only kept while the feed is still read: it may have stopped meanwhile.
   const fresh: Record<string, unknown>[] = [];
   const edits = [];
   for (const p of seen) {
@@ -123,7 +125,14 @@ export async function checkFeed(env: Env, feed: { shelter_id: string; handle: st
       // still waiting just takes the new words; one already ignored or ended stays so.
       const again = k.pet_id && (k.state === 'published' || k.state === 'review');
       if (again || k.state === 'new')
-        edits.push(db.prepare("UPDATE feed_posts SET caption = ?, caption_hash = ?, media = ?, state = 'new', attempts = 0, read_at = NULL WHERE id = ?").bind(p.caption, h, JSON.stringify(p.media), p.id));
+        edits.push(
+          db
+            .prepare(
+              `UPDATE feed_posts SET caption = ?, caption_hash = ?, media = ?, state = 'new', attempts = 0, read_at = NULL
+                WHERE id = ? AND EXISTS (SELECT 1 FROM shelter_feeds f WHERE f.shelter_id = feed_posts.shelter_id AND f.status = 'active')`,
+            )
+            .bind(p.caption, h, JSON.stringify(p.media), p.id),
+        );
       else edits.push(db.prepare('UPDATE feed_posts SET caption_hash = ? WHERE id = ?').bind(h, p.id));
     }
   }
@@ -133,9 +142,10 @@ export async function checkFeed(env: Env, feed: { shelter_id: string; handle: st
       db
         .prepare(
           `INSERT OR IGNORE INTO feed_posts (id, shelter_id, url, posted_at, caption, caption_hash, media, state, reason)
-           SELECT value ->> '$.id', ?, value ->> '$.url', value ->> '$.at', value ->> '$.caption', value ->> '$.hash', value ->> '$.media', value ->> '$.state', value ->> '$.reason' FROM json_each(?)`,
+           SELECT value ->> '$.id', f.shelter_id, value ->> '$.url', value ->> '$.at', value ->> '$.caption', value ->> '$.hash', value ->> '$.media', value ->> '$.state', value ->> '$.reason'
+             FROM json_each(?) JOIN shelter_feeds f ON f.shelter_id = ? AND f.status = 'active'`,
         )
-        .bind(feed.shelter_id, JSON.stringify(fresh.slice(i, i + 25))),
+        .bind(JSON.stringify(fresh.slice(i, i + 25)), feed.shelter_id),
     );
   const ids = new Set(seen.map((p) => p.id));
   // An empty page is more likely a hiccup than an account that deleted everything.
@@ -341,6 +351,25 @@ async function list(env: Env, deps: Deps, post: Claimed, r: Reading, reason: str
     await env.PHOTOS.delete(keys.flatMap((p) => [p.key, p.thumbKey])).catch(() => {});
     throw err;
   }
+}
+
+// ---------- Stopping ----------
+
+/** The shelter's yes is gone, or an admin stopped the reading. Everything not published is forgotten: posts and edits
+ *  nobody had read, and drafts with their photos. Published animals stay. A new yes starts from a first check. */
+export async function stopReading(env: Env, shelterId: string) {
+  const db = env.DB;
+  // This batch also takes away what a step in progress needs to add anything: the feed's 'active' and the post's row.
+  await db.batch([
+    db.prepare("UPDATE shelter_feeds SET status = 'no_permission', checked_at = NULL, last_error = NULL WHERE shelter_id = ?").bind(shelterId),
+    db.prepare("DELETE FROM feed_posts WHERE shelter_id = ? AND state = 'new' AND pet_id IS NULL").bind(shelterId),
+    // Without its hash, the edit counts as one again.
+    db.prepare(`UPDATE feed_posts SET ${BACK}, caption_hash = '' WHERE shelter_id = ? AND state = 'new'`).bind(shelterId),
+  ]);
+  const { results } = await db.prepare("SELECT id FROM pets WHERE shelter_id = ? AND source_url IS NOT NULL AND status = 'draft'").bind(shelterId).all<{ id: string }>();
+  const drafts = results.map((r) => r.id);
+  await db.prepare('DELETE FROM feed_posts WHERE pet_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(drafts)).run();
+  await dropPets(env, drafts);
 }
 
 // ---------- Taking animals down ----------

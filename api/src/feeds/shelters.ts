@@ -4,6 +4,7 @@ import { donationFor } from '../donations';
 import type { AppContext } from '../env';
 import { PET_JOINS, SUMMARY_COLUMNS, summary, VISIBLE, type SummaryRow } from '../pets';
 import { roleIn } from '../portal';
+import { stopReading } from './sync';
 
 // Shelters as the public sees them (/refugios): the verified ones and those we made a page for (unclaimed,
 // docs/aggregator.md), each with its animals. Read through the same edge cache and catalogue version as the pet
@@ -16,6 +17,9 @@ type PlaceColumns = { place_id: string; place_name: string; municipality: string
 const PLACE_COLUMNS = 'p.id AS place_id, p.name AS place_name, p.municipality, p.province, p.lat, p.lng';
 const placeOf = (r: PlaceColumns) => ({ id: r.place_id, name: r.place_name, municipality: r.municipality, province: r.province, lat: r.lat, lng: r.lng });
 
+/** When a feed's (`f`) posts were last read, for the public: a check that failed read nothing. */
+const LAST_READ = 'CASE WHEN f.last_error IS NULL THEN f.checked_at END AS checked_at';
+
 /** The feed of a shelter as its members see it, or null when it has none. */
 export async function feedOf(db: DB, shelterId: string) {
   const f = await db.prepare('SELECT handle, status, checked_at FROM shelter_feeds WHERE shelter_id = ?').bind(shelterId).first<{ handle: string; status: string; checked_at: string | null }>();
@@ -27,19 +31,19 @@ export const shelters = new Hono<AppContext>();
 shelters.get('/', (c) =>
   cachedJson(c, '/shelters', async () => {
     const { results } = await c.env.DB.prepare(
-      `SELECT s.id, s.slug, s.name, s.status, ${PLACE_COLUMNS}, f.handle,
+      `SELECT s.id, s.slug, s.name, s.status, ${PLACE_COLUMNS}, f.handle, ${LAST_READ},
               (SELECT count(*) FROM pets d WHERE d.shelter_id = s.id AND d.status = 'available' AND (d.birth_date IS NULL OR d.birth_date <= date('now', '-56 days'))) AS animals
          FROM shelters s JOIN places p ON p.id = s.place_id LEFT JOIN shelter_feeds f ON f.shelter_id = s.id AND f.status != 'removed'
         WHERE s.kind = 'shelter' AND s.status IN ('verified', 'unclaimed') ORDER BY animals DESC, s.name LIMIT 500`,
-    ).all<PlaceColumns & { id: string; slug: string; name: string; status: string; handle: string | null; animals: number }>();
-    return { body: { shelters: results.map((r) => ({ id: r.id, slug: r.slug, name: r.name, status: r.status, instagram: r.handle, place: placeOf(r), animals: r.animals })) } };
+    ).all<PlaceColumns & { id: string; slug: string; name: string; status: string; handle: string | null; checked_at: string | null; animals: number }>();
+    return { body: { shelters: results.map((r) => ({ id: r.id, slug: r.slug, name: r.name, status: r.status, instagram: r.handle, place: placeOf(r), checkedAt: r.checked_at, animals: r.animals })) } };
   }),
 );
 
 async function page(db: DB, slug: string): Promise<{ body: unknown; status?: 404 }> {
   const s = await db
     .prepare(
-      `SELECT s.id, s.slug, s.name, s.status, s.description, ${PLACE_COLUMNS}, s.website, s.visit_hours, s.phone, s.donation_note, f.handle, f.checked_at
+      `SELECT s.id, s.slug, s.name, s.status, s.description, ${PLACE_COLUMNS}, s.website, s.visit_hours, s.phone, s.donation_note, f.handle, ${LAST_READ}
          FROM shelters s JOIN places p ON p.id = s.place_id LEFT JOIN shelter_feeds f ON f.shelter_id = s.id AND f.status != 'removed'
         WHERE s.slug = ? AND s.kind = 'shelter' AND s.status IN ('verified', 'unclaimed')`,
     )
@@ -74,7 +78,7 @@ export async function cachedShelter(c: C, slug: string) {
 }
 
 // The owner's switch for reading their shelter's Instagram. On is the shelter's own yes; off takes it back, so no admin
-// can turn it on again without a new one. What is published stays, and posts nobody had read yet are forgotten.
+// can turn it on again without a new one. What is published stays, and the rest is forgotten.
 export const feedPortal = new Hono<AppContext>();
 
 feedPortal.put('/shelters/:id/feed', async (c) => {
@@ -89,10 +93,6 @@ feedPortal.put('/shelters/:id/feed', async (c) => {
   if (typeof b.active !== 'boolean') return c.json({ error: 'invalid_request' }, 400);
   if (feed.status === 'removed') return c.json({ error: 'removed' }, 409);
   if (b.active) await db.prepare("UPDATE shelter_feeds SET status = 'active', added_by = coalesce(added_by, ?) WHERE shelter_id = ?").bind(user.id, id).run();
-  else
-    await db.batch([
-      db.prepare("UPDATE shelter_feeds SET status = 'no_permission' WHERE shelter_id = ?").bind(id),
-      db.prepare("DELETE FROM feed_posts WHERE shelter_id = ? AND state = 'new' AND pet_id IS NULL").bind(id),
-    ]);
+  else await stopReading(c.env, id);
   return c.json({ feed: await feedOf(db, id) });
 });

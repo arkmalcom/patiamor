@@ -143,7 +143,7 @@ describe('bank accounts after a claim', () => {
     const admin = await signIn({ admin: true });
     const waiting = async () => (await api('/api/admin/feeds', { cookie: admin.cookie })).json.accounts.find((a: { shelter: { id: string } }) => a.shelter.id === s.id);
     const count = async () => (await api('/api/admin/summary', { cookie: admin.cookie })).json.feeds as number;
-    const confirm = () => api(`/api/admin/accounts/${s.id}/confirm`, { method: 'POST', cookie: admin.cookie, body: {} });
+    const confirm = (seen?: string) => api(`/api/admin/accounts/${s.id}/confirm`, { method: 'POST', cookie: admin.cookie, body: { seen } });
     const before = await count();
     expect(await waiting()).toBeUndefined();
     expect((await confirm()).status).toBe(404); // nothing to confirm yet
@@ -165,7 +165,16 @@ describe('bank accounts after a claim', () => {
 
     expect(await waiting()).toMatchObject({ shelter: { name: `Refugio ${s.id}`, slug: s.id, handle: s.handle }, who: { name: 'Marisol', email: me.email }, donation: { note: 'Gracias.', accounts: [{ ...popular, holderId: null }, { ...banreservas, holderId: null }] } });
     expect(await count()).toBe(before + 1);
-    expect((await confirm()).json).toEqual({ confirmed: true });
+    // Accounts, or a note, that changed after the admin looked are not confirmed.
+    const looked = (await waiting()).seen;
+    for (const change of [{ accounts: [popular, { ...banreservas, account: '960-9999999' }], note: 'Gracias.' }, { accounts: [popular, banreservas], note: 'Mejor a la 960-9999999.' }]) {
+      await api(`/api/portal/shelters/${s.id}/donation`, { method: 'PUT', cookie: me.cookie, body: change });
+      expect(await confirm(looked)).toMatchObject({ status: 409, json: { error: 'changed' } });
+    }
+    expect((await confirm()).json).toEqual({ error: 'changed' });
+    expect(await seen(s.id)).toBeNull();
+    await give(me.cookie, s.id, [popular, banreservas]);
+    expect((await confirm((await waiting()).seen)).json).toEqual({ confirmed: true });
     expect((await seen(s.id)).accounts).toHaveLength(2);
     expect(await waiting()).toBeUndefined();
     expect(await count()).toBe(before);

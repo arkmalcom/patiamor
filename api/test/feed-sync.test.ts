@@ -2,9 +2,10 @@ import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { forgetCatalogVersion } from '../src/cache';
 import { exports } from 'cloudflare:workers';
-import { checkFeed, feedStep, readWaiting, READS_PER_DAY, takeDownStale } from '../src/feeds/sync';
+import { checkFeed, feedStep, readWaiting, READS_PER_DAY, stopReading, takeDownStale } from '../src/feeds/sync';
 import { readInstagram } from '../src/feeds/instagram';
 import { makeImage } from '../src/feeds/images';
+import { FeedError, type ReadFeed } from '../src/feeds/source';
 import { trimPhotos } from '../src/lifecycle';
 import { vi } from 'vitest';
 import { AllowanceSpent, daysAgo, fakeDeps, feedOf, feedRow, petsOf, post, postRow, reading, unclaimed } from './feed-helpers';
@@ -288,18 +289,17 @@ describe('limits and failures', () => {
 });
 
 describe('which feeds are read', () => {
-  it('skips shelters that have not said yes, paused and removed feeds, and shelters that are not unclaimed or verified', async () => {
+  it('skips shelters that have not said yes, removed feeds, and shelters that are not unclaimed or verified', async () => {
     const silent = await unclaimed({ feed: 'no_permission' });
-    const paused = await unclaimed({ feed: 'paused' });
     const removed = await unclaimed({ feed: 'removed' });
     const suspended = await unclaimed({ status: 'suspended' });
-    for (const s of [silent, paused, removed, suspended]) await env.DB.prepare("INSERT INTO feed_posts (id, shelter_id, url, posted_at, caption_hash, caption, state) VALUES (?, ?, 'u', ?, 'h', 'Luna', 'new')").bind(`w-${s.id}`, s.id, daysAgo(1)).run();
+    for (const s of [silent, removed, suspended]) await env.DB.prepare("INSERT INTO feed_posts (id, shelter_id, url, posted_at, caption_hash, caption, state) VALUES (?, ?, 'u', ?, 'h', 'Luna', 'new')").bind(`w-${s.id}`, s.id, daysAgo(1)).run();
     const deps = fakeDeps({ Luna: reading() });
     let step = '';
     for (let i = 0; i < 100 && step !== 'idle'; i++) step = await feedStep(env, deps); // everything there is to do
     expect(step).toBe('idle');
     expect(deps.reads).not.toContain('Luna');
-    for (const s of [silent, paused, removed, suspended]) expect((await feedRow(s.id)).checked_at).toBeNull();
+    for (const s of [silent, removed, suspended]) expect((await feedRow(s.id)).checked_at).toBeNull();
   });
 
   it('production without a token reads nothing and does not touch the database', async () => {
@@ -528,6 +528,80 @@ describe('copies of Instagram photos', () => {
     expect(await env.PHOTOS.head(old.keys[0])).toBeNull();
     expect(await env.PHOTOS.head(recent.keys[0])).not.toBeNull();
     expect(await env.PHOTOS.head(adopted.keys[1])).not.toBeNull();
+  });
+});
+
+describe('stopping', () => {
+  const states = async (shelter: string) => (await env.DB.prepare('SELECT id, state, caption, media FROM feed_posts WHERE shelter_id = ? ORDER BY id').bind(shelter).all()).results;
+  const animals = async (shelter: string) => Object.fromEntries((await petsOf(shelter)).map((p) => [p.name, p.status]));
+
+  it('forgets what was not published, drafts with their photos included, and finds it again after a new yes', async () => {
+    const s = await unclaimed();
+    const source = feedOf([post('s4', 'Nadie la ha leído', 10), post('s3', 'Sol busca hogar', 20), post('s2', 'Una dudosa', 30), post('s1', 'Luna busca hogar', 40)]);
+    const deps = fakeDeps({ 'Luna busca hogar': reading({ name: 'Luna' }), 'Sol busca hogar': reading({ name: 'Sol' }), 'Una dudosa': reading({ name: 'Duda', sure: false }), 'Sol ADOPTADO': reading({ kind: 'adopted', name: 'Sol' }) });
+    await check(s.id, source);
+    await readWaiting(env, 3, deps);
+    source.posts[1] = post('s3', 'Sol ADOPTADO', 20);
+    await check(s.id, source); // an edit nobody has read
+    expect(await animals(s.id)).toEqual({ Luna: 'available', Sol: 'available', Duda: 'draft' });
+    const photo = (await env.DB.prepare("SELECT r2_key FROM pet_photos WHERE pet_id = (SELECT id FROM pets WHERE shelter_id = ? AND status = 'draft')").bind(s.id).first<{ r2_key: string }>())!.r2_key;
+    expect(await env.PHOTOS.head(photo)).not.toBeNull();
+
+    await stopReading(env, s.id);
+    expect(await animals(s.id)).toEqual({ Luna: 'available', Sol: 'available' });
+    expect(await env.PHOTOS.head(photo)).toBeNull();
+    expect(await states(s.id)).toEqual(['s1', 's3'].map((id) => ({ id, state: 'published', caption: null, media: null })));
+    expect(await env.DB.prepare('SELECT status, checked_at FROM shelter_feeds WHERE shelter_id = ?').bind(s.id).first()).toEqual({ status: 'no_permission', checked_at: null });
+    expect(await check(s.id, source)).toBe(0);
+
+    await env.DB.prepare("UPDATE shelter_feeds SET status = 'active' WHERE shelter_id = ?").bind(s.id).run();
+    expect(await check(s.id, source)).toBe(2);
+    await readWaiting(env, 4, deps);
+    expect(await animals(s.id)).toEqual({ Luna: 'available', Sol: 'adopted', Duda: 'draft' });
+  });
+
+  it('a check in progress adds nothing, not even its error', async () => {
+    const s = await unclaimed();
+    await check(s.id, feedOf([post('f1', 'Luna busca hogar', 3)]));
+    await readWaiting(env, 1, fakeDeps({ 'Luna busca hogar': reading({ name: 'Luna' }) }));
+    const late: ReadFeed = async (_env, handle) => {
+      await stopReading(env, s.id);
+      return { account: { handle, name: null, bio: null, website: null }, posts: [post('f2', 'Nueva', 1), post('f1', 'Luna, texto nuevo', 3)], next: null };
+    };
+    await checkFeed(env, await feedRow(s.id), late);
+    expect(await states(s.id)).toEqual([{ id: 'f1', state: 'published', caption: null, media: null }]);
+
+    await env.DB.prepare("UPDATE shelter_feeds SET status = 'active' WHERE shelter_id = ?").bind(s.id).run();
+    const failing: ReadFeed = async () => { await stopReading(env, s.id); throw new FeedError('later'); };
+    await expect(checkFeed(env, await feedRow(s.id), failing)).rejects.toThrow();
+    expect(await env.DB.prepare('SELECT last_error FROM shelter_feeds WHERE shelter_id = ?').bind(s.id).first()).toEqual({ last_error: null });
+  });
+
+  it('a post being read becomes nothing and leaves no photos', async () => {
+    const s = await unclaimed();
+    await check(s.id, feedOf([post('g1', 'Luna busca hogar')]));
+    const kept = async () => (await env.PHOTOS.list({ prefix: 'feeds/' })).objects.length;
+    const before = await kept();
+    const deps = fakeDeps({ 'Luna busca hogar': reading({ name: 'Luna' }) });
+    await readWaiting(env, 1, { ...deps, read: async (e, p) => { await stopReading(env, s.id); return deps.read(e, p); } });
+    expect(await petsOf(s.id)).toEqual([]);
+    expect(await kept()).toBe(before);
+  });
+});
+
+describe('a claim', () => {
+  it('asks Instagram for the bio and nothing else', async () => {
+    let asked = '';
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      asked = new URL(String(url)).searchParams.get('fields')!;
+      return new Response(JSON.stringify({ business_discovery: { username: 'x.y', biography: 'Rescate PA-ABCDE' } }));
+    });
+    try {
+      expect(await readInstagram({ ...env, INSTAGRAM_USER_ID: '1', INSTAGRAM_TOKEN: 't' }, 'x.y', { claimCode: 'PA-ABCDE' })).toMatchObject({ account: { bio: 'Rescate PA-ABCDE' }, posts: [] });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(asked).toBe('business_discovery.username(x.y){username,biography}');
   });
 });
 

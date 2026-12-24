@@ -6,7 +6,7 @@ This file is the contract between the API and the web app. If the code and this 
 
 ## Rules that don't bend
 
-1. **Permission first.** No post is read, and no photo or text copied, until the shelter says yes: to an admin, who writes down who, how and when, or by turning it on itself once it has claimed its page. Until then its page has only public facts (name, area, one sentence, website) and a link to its Instagram.
+1. **Permission first.** No post is read, and no photo or text copied, until the shelter says yes: to an admin, who writes down who, how and when, or by turning it on itself once it has claimed its page. Until then its page has only public facts (name, area, one sentence, website) and a link to its Instagram. A yes taken back, or a reading an admin stops, forgets everything not yet published, and starting again takes a new yes.
 2. **Official API only.** Posts are read through Instagram's Graph API (Business Discovery), asked by the project's own professional account. Never scraping, never a logged-in browser, never a paid scraper.
 3. **Nothing is invented.** Every fact shown comes from the caption (or, for the species only, the photo). A fact the caption doesn't state is unknown, and the app says nothing about it.
 4. **Always credited.** Every imported animal names the shelter and links to the original post.
@@ -27,7 +27,7 @@ every morning                → take down imported animals with no news in 90 d
 
 - **AI**: Workers AI, `@cf/google/gemma-4-26b-a4b-it`, thinking off, caption plus one small photo. Free allowance: 10,000 neurons a day, about 11 per post. At most `READS_PER_DAY = 300`. No JSON schema is enforced: with one, this model filled some answers with blank lines until it ran out, so the code checks the answer instead.
 - **Photos**: copied once through the Images binding to WebP without metadata, at most 3 per post, each with its thumbnail. A listing uses up to 6 of the free plan's 5,000 conversions a month and any other post 2. For shelters that post once a day, half of it adoptions, that is room for about 40 in all, and about 15 new ones in one month, because each first look reads 60 days. Past 5,000 Cloudflare refuses (error 9422, never a charge), and new animals arrive as drafts without a photo. Same size limits and storage ceiling as uploads (`photos.ts`), under the key prefix `feeds/<petId>/`, served for a day (uploads: a year), so a removed shelter's photos don't linger in caches. An imported animal withdrawn for 30 days loses all its photos in the morning job. Reels use their cover image.
-- **How far back a check reads**: the first one, posts up to 60 days old. Later ones go back to the oldest post that still has an animal listed, so an old post edited to "ADOPTADA", or deleted, is noticed. Never more than 3 pages of 25. A feed with no stored posts counts as a first check, so one that failed at first still gets its 60 days later. A post still waiting takes the newest photo links at every check, because Instagram's expire.
+- **How far back a check reads**: the first one since the reading (last) started, posts up to 60 days old. Later ones go back to the oldest post that still has an animal listed, so an old post edited to "ADOPTADA", or deleted, is noticed. Never more than 3 pages of 25. A feed with no stored posts counts as a first check, so one that failed at first still gets its 60 days later. A post still waiting takes the newest photo links at every check, because Instagram's expire.
 - **Tries**: a post that fails to read is tried again after 10 minutes, and a third time a day later; then it is ignored as `unreadable`. A first photo that fails to download counts as a failed try (before the AI is asked), except on the last, which goes on without a photo.
 - **Order**: posts are read oldest first, so "¡Luna fue adoptada!" is never read before the post it ends.
 - **Timeouts**: 10 seconds for the Instagram call and for each photo download.
@@ -62,7 +62,7 @@ Code then decides; the model never does (`read.ts` for the facts, `listing.ts` f
 
 - `shelters.status` gains `unclaimed`. Everything keyed on `verified` stays off for them by itself.
 - `pets.sex`, `size`, `energy` may be null. `pets.source_url` and `source_at` mark an imported animal and its post; for those, `pets.place_id` is where the animal is, and `vaccinated`/`sterilized`/`dewormed` = 0 means "not mentioned".
-- `shelter_feeds`: one Instagram account per shelter. `no_permission` (the start: linked, not read), `active` (the shelter said yes), `paused` (an admin stopped the reading for now; what's published stays) or `removed` (never again). `note` says who gave permission, how and when. `added_by` is whoever turned the reading on, and is empty until then.
+- `shelter_feeds`: one Instagram account per shelter. `no_permission` (linked, not read: the start, and where stopping goes back to), `active` (the shelter said yes) or `removed` (never again). `note` says who gave permission, how and when. `added_by` is whoever turned the reading on, and is empty until then.
 - `shelters.donations_held`: 1 when the page was claimed with a code and no admin has confirmed its bank accounts yet (see Claiming).
 - `feed_posts`: what was read and what became of it. The caption is kept only while a post waits to be read or reviewed.
 - `shelter_claims`: who asked to manage an unclaimed shelter, and how it ended.
@@ -76,7 +76,7 @@ Admins act as a **maintainer** of unclaimed shelters (`roleIn`), so the normal l
 
 1. On the shelter's page: "¿Es tu refugio? Reclámalo". Sign in.
 2. The app gives a code (`PA-` and five letters or digits, valid 7 days) to put in the Instagram bio for a moment.
-3. "Ya lo puse": the API reads the bio. If the code is there, the person becomes the owner, the shelter becomes `verified`, and admins are told by email. In-app requests and the rest switch on, except the bank accounts: whoever gets into an Instagram account for a minute could put a code there.
+3. "Ya lo puse": the API reads the bio, and asks Instagram for nothing else. If the code is there, the person becomes the owner, the shelter becomes `verified`, and admins are told by email. In-app requests and the rest switch on, except the bank accounts: whoever gets into an Instagram account for a minute could put a code there.
 4. The bank accounts they add stay hidden, and their help cases can't be published, until an admin has checked two things with the shelter, some way that doesn't come from the app: that the person is on its team, and that the accounts are its own. After that they show, and later changes need nobody's OK, as with any verified shelter.
 5. If they can't change the bio, or Instagram can't be read right now, they send a phone and a few words instead and an admin decides. That approval covers the accounts too.
 
@@ -101,7 +101,7 @@ New errors are codes in `{ "error": "…" }`, as everywhere else. `Place` and `P
 
 The answers here that are the same for everyone are cached per catalogue version. Whatever changes a page (a claim approved, an account added, checked or removed, a draft published) moves the version on, so the server answers right at once; a browser may keep its own copy for up to a minute.
 
-- `GET /api/shelters` → `{ shelters: [{ id, slug, name, status, instagram, place, animals }] }`: verified and unclaimed shelters, most animals first. Never private listers.
+- `GET /api/shelters` → `{ shelters: [{ id, slug, name, status, instagram, place, checkedAt, animals }] }`: verified and unclaimed shelters, most animals first. Never private listers. `checkedAt`, here and below, is when its posts were last read: null when they aren't, or when the last check failed.
 - `GET /api/shelters/:slug` → `{ shelter: { id, slug, name, status, instagram, description, place, website, visitHours, phone, donation, checkedAt }, pets: PetSummary[] }`. `visitHours`, `phone` and `donation` are null while unclaimed. 404 `not_found`.
 - `/refugios/:slug` gets link-preview tags like the other shared pages; `/refugios` and each page are in the sitemap.
 
@@ -121,19 +121,19 @@ The answers here that are the same for everyone are cached per catalogue version
   - `feeds[]`: `{ shelterId, name, slug, handle, place, shelterStatus, status, note, checkedAt, lastError, published, review, waiting }`, without the removed ones; `place` is its name
   - `review[]`: `{ id, reason, url, postedAt, caption, shelter: { id, name, handle }, pet: { id, name, species, sex, size, birthDate, photo: { url, thumb, focus } } }` (`url` is null in a draft with no photo)
   - `claims[]` (waiting for an admin): `{ id, shelter: { id, name, slug, handle }, who: { name, email, phone }, about, createdAt }`
-  - `accounts[]` (bank accounts to confirm): `{ shelter: { id, name, slug, handle }, who: { name, email }, donation: { accounts, note } }`
+  - `accounts[]` (bank accounts to confirm): `{ shelter: { id, name, slug, handle }, who: { name, email }, donation: { accounts, note }, seen }`; `seen` goes back with the confirmation
 - `POST /api/admin/feeds` `{ handle, name, placeId, permitted?, note? }` creates the unclaimed shelter; `{ handle, shelterId, permitted?, note? }` adds the account to a shelter that's already here. `permitted: true` means the shelter said yes and needs the `note`. Nothing is read from Instagram here; the first check fills an empty description and website from the account. → 201 `{ feed }`. 400 `invalid_handle`, `invalid_name`, `invalid_place`, `note_required`; 409 `already_added`, `removed_by_request`; 404 `not_found`.
-- `PUT /api/admin/feeds/:shelterId` `{ status?: "active" | "paused", note? }` → `{ feed }`. From `no_permission`, `active` records the shelter's yes and needs the `note` (400 `note_required`), and `paused` is a 409 `not_active`. 409 `removed_by_request` on a removed account.
+- `PUT /api/admin/feeds/:shelterId` `{ status?: "active" | "no_permission", note? }` → `{ feed }`. `active` records the shelter's yes and needs the `note` (400 `note_required`); `no_permission` stops the reading and forgets what wasn't published. 409 `removed_by_request` on a removed account.
 - `POST /api/admin/feeds/:shelterId/check` → `{ found, waiting }`: checks it now, then reads one waiting post. 409 `not_active` unless it's `active`; 404 `account_not_found` (not there, private, or not a professional account); 503 `not_configured`, `instagram_unavailable`.
 - `POST /api/admin/feeds/:shelterId/remove` → `{ removed: <animals deleted> }`: the shelter's page, its imported animals and their photos go, and the account can't be added again. 409 `claimed` when somebody owns the shelter.
 - `POST /api/admin/posts/:id/publish` → `{ pet: { id, status } }`. 409 `photo_required`.
 - `POST /api/admin/posts/:id/discard` → `{ discarded: true }`: deletes the draft and its photos.
 - `POST /api/admin/claims/:id` `{ action: "approve" | "decline", note? }` (a note is required to decline) → `{ claim }`. The person is emailed.
-- `POST /api/admin/accounts/:shelterId/confirm` → `{ confirmed: true }`: the shelter's bank accounts show from here on. 404 when none are waiting.
+- `POST /api/admin/accounts/:shelterId/confirm` `{ seen }` → `{ confirmed: true }`: the shelter's bank accounts show from here on. 409 `changed` when they, or their note, aren't the ones in `seen` any more; 404 when none are waiting.
 
 ### Portal (owner)
 
-- `PUT /api/portal/shelters/:id/feed` `{ active: boolean }` → `{ feed }`. `true` is the shelter's own yes; `false` takes it back, so no admin can restart the reading without a new one: posts nobody had read yet are forgotten, and published animals stay. 404 when the shelter has none, 409 `removed` when its account was taken off.
+- `PUT /api/portal/shelters/:id/feed` `{ active: boolean }` → `{ feed }`. `true` is the shelter's own yes; `false` takes it back, so no admin can restart the reading without a new one: drafts and unread posts are forgotten, and published animals stay. 404 when the shelter has none, 409 `removed` when its account was taken off.
 
 ## Web
 

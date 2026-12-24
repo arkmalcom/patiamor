@@ -106,6 +106,7 @@ export async function renderListings(root: HTMLElement, shelterId: string, slug:
       toggle.checked = now.status === 'active';
       $('[data-feed-hint]', root).textContent = feedHint(now);
       toast(t(toggle.checked ? 'feed.portal.nowOn' : 'feed.portal.nowOff'));
+      if (!toggle.checked && pets.some((p) => p.imported && p.status === 'draft')) return redraw(); // those are gone
     } catch (err) {
       toggle.checked = !toggle.checked;
       toast(failText(err));
@@ -178,7 +179,7 @@ type Feed = NonNullable<PortalShelter['feed']>;
 const feedHint = (f: Feed) =>
   f.status === 'active' ? [t('feed.portal.on'), f.checkedAt && t('feed.portal.checked', { when: ago(f.checkedAt) })].filter(Boolean).join(' ') : t('feed.portal.off');
 
-/** The switch for reading the shelter's own Instagram: on is its permission; off keeps the animals already here. */
+/** The switch for reading the shelter's own Instagram: on is its permission; off keeps the animals already published. */
 const feedToggle = (f: Feed): Raw => html`
   <div class="feed-toggle">
     <label class="check"><input type="checkbox" data-feed ${f.status === 'active' ? 'checked' : ''} /><span>${t('feed.portal.label', { handle: f.handle })}</span></label>

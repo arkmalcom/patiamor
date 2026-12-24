@@ -22,8 +22,8 @@ export const shelterChip = (s: 'verified' | 'unclaimed'): Raw =>
     ? html`<span class="status-chip status-chip--verified">${icon(BadgeCheck, 16)}${t('shelters.claimed')}</span>`
     : html`<span class="status-chip status-chip--unclaimed">${icon(AtSign, 16)}${t('shelters.unclaimed')}</span>`;
 
-const animalsText = ({ animals: n, status }: ShelterListItem) =>
-  t(n === 1 ? 'shelters.animals.one' : n ? 'shelters.animals.many' : status === 'unclaimed' ? 'shelters.animals.elsewhere' : 'shelters.animals.none', { n });
+const animalsText = ({ animals: n, status, checkedAt }: ShelterListItem) =>
+  t(n === 1 ? 'shelters.animals.one' : n ? 'shelters.animals.many' : status === 'unclaimed' && !checkedAt ? 'shelters.animals.elsewhere' : 'shelters.animals.none', { n });
 
 function row(s: ShelterListItem): Raw {
   return html`

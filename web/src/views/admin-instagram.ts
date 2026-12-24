@@ -1,4 +1,4 @@
-import { AtSign, CircleAlert, CirclePause, Eye, ExternalLink, Landmark, Plus, RefreshCw, UserCheck } from 'lucide';
+import { AtSign, CircleAlert, Eye, ExternalLink, Landmark, Plus, RefreshCw, UserCheck } from 'lucide';
 import { api, ApiError, type AdminAccounts, type AdminClaim, type AdminFeed, type AdminPost, type FeedAdd, type FeedProblem } from '../api';
 import { frameFor, type PetSummary, type Place } from '../data';
 import { $, $$, html, icon, mount, type Raw } from '../dom';
@@ -19,13 +19,11 @@ import { accountList, bindCopyAccounts } from './profile';
 
 const ADD_ERRORS = ['invalid_handle', 'invalid_name', 'invalid_place', 'note_required', 'already_added', 'removed_by_request'];
 
-/** The feed's state in one word, with a shape: reading, paused, or failing. */
-function feedChip(f: AdminFeed): Raw {
-  if (f.lastError) return html`<span class="status-chip status-chip--rejected">${icon(CircleAlert, 16)}${t('feeds.accounts.failing')}</span>`;
-  return f.status === 'paused'
-    ? html`<span class="status-chip status-chip--pending">${icon(CirclePause, 16)}${t('feeds.accounts.paused')}</span>`
+/** The state of a feed we read in one word, with a shape: reading, or failing. */
+const feedChip = (f: AdminFeed): Raw =>
+  f.lastError
+    ? html`<span class="status-chip status-chip--rejected">${icon(CircleAlert, 16)}${t('feeds.accounts.failing')}</span>`
     : html`<span class="status-chip status-chip--verified">${icon(Eye, 16)}${t('feeds.accounts.active')}</span>`;
-}
 
 function problems(problem: FeedProblem, feeds: AdminFeed[]): Raw {
   const failing = feeds.filter((f) => f.lastError);
@@ -151,10 +149,10 @@ function feedCard(f: AdminFeed): Raw {
       ${f.lastError ? html`<p class="portal-card__reason">${f.lastError}</p>` : ''}
       ${f.note ? html`<p class="feed-account__note">${f.note}</p>` : ''}
       <div class="row-actions">
-        ${f.status === 'active' ? html`<button class="button button--ghost button--small" type="button" data-check="${f.shelterId}">${icon(RefreshCw, 16)}${t('feeds.accounts.check')}</button>` : ''}
         ${silent
           ? html`<button class="button button--ghost button--small" type="button" data-permit="${f.shelterId}">${t('feeds.permit.cta')}</button>`
-          : html`<button class="button button--ghost button--small" type="button" data-pause="${f.shelterId}">${t(f.status === 'paused' ? 'feeds.accounts.resume' : 'feeds.accounts.pause')}</button>`}
+          : html`<button class="button button--ghost button--small" type="button" data-check="${f.shelterId}">${icon(RefreshCw, 16)}${t('feeds.accounts.check')}</button>
+              <button class="button button--ghost button--small" type="button" data-stop="${f.shelterId}">${t('feeds.stop.cta')}</button>`}
         ${f.shelterStatus === 'unclaimed' ? html`<button class="button button--ghost button--small button--danger" type="button" data-remove="${f.shelterId}">${t('feeds.accounts.remove')}</button>` : ''}
       </div>
     </li>`;
@@ -294,24 +292,28 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
     }),
   );
 
-  // Bank accounts an admin has confirmed with the shelter: from now on they show.
+  // Bank accounts an admin has confirmed with the shelter: from now on they show, unless they changed meanwhile.
   bindCopyAccounts(root);
   $$<HTMLButtonElement>('[data-bank]', root).forEach((b) =>
     b.addEventListener('click', async () => {
-      const name = accounts.find((a) => a.shelter.id === b.dataset.bank)!.shelter.name;
+      const { shelter, seen } = accounts.find((a) => a.shelter.id === b.dataset.bank)!;
       b.disabled = true;
       try {
-        await api.adminConfirmAccounts(b.dataset.bank!);
-        toast(t('feeds.bank.done', { name }));
+        await api.adminConfirmAccounts(shelter.id, seen);
+        toast(t('feeds.bank.done', { name: shelter.name }));
         again('feeds-accounts');
       } catch (err) {
+        if (err instanceof ApiError && err.code === 'changed') {
+          toast(t('feeds.bank.changed', { name: shelter.name }));
+          return again('feeds-bank');
+        }
         b.disabled = false;
         toast(failText(err));
       }
     }),
   );
 
-  // Accounts: start reading with the shelter's yes, check now, pause or resume, remove.
+  // Accounts: start reading with the shelter's yes, check now, stop reading, remove.
   $$<HTMLButtonElement>('[data-permit]', root).forEach((b) =>
     b.addEventListener('click', () => {
       const f = feeds.find((x) => x.shelterId === b.dataset.permit)!;
@@ -333,19 +335,14 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
       }
     }),
   );
-  $$<HTMLButtonElement>('[data-pause]', root).forEach((b) =>
-    b.addEventListener('click', async () => {
-      const f = feeds.find((x) => x.shelterId === b.dataset.pause)!;
-      const pausing = f.status !== 'paused';
-      b.disabled = true;
-      try {
-        await api.adminSetFeed(f.shelterId, { status: pausing ? 'paused' : 'active' });
-        toast(t(pausing ? 'feeds.accounts.pausedDone' : 'feeds.accounts.resumedDone', { name: f.name }));
+  $$<HTMLButtonElement>('[data-stop]', root).forEach((b) =>
+    b.addEventListener('click', () => {
+      const f = feeds.find((x) => x.shelterId === b.dataset.stop)!;
+      askFirst(t('feeds.stop.title', { name: f.name }), t('feeds.stop.body', { handle: f.handle }), t('feeds.stop.confirm'), b, async () => {
+        await api.adminSetFeed(f.shelterId, { status: 'no_permission' });
+        toast(t('feeds.stop.done', { name: f.name }));
         again(`feed-${f.shelterId}`);
-      } catch (err) {
-        b.disabled = false;
-        toast(failText(err));
-      }
+      });
     }),
   );
   $$<HTMLButtonElement>('[data-remove]', root).forEach((b) =>
