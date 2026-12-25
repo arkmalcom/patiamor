@@ -229,6 +229,11 @@ INSERT OR IGNORE INTO shelters (id, slug, name, description, place_id, website, 
 INSERT OR IGNORE INTO shelter_feeds (shelter_id, handle, status, note, added_by) VALUES
   ('seed-huellas-sol', 'huellas.sol.ejemplo', 'active', 'Cuenta de ejemplo.', 'seed-feed-admin'),
   ('seed-patas-nube', 'patas.nube.ejemplo', 'active', 'Cuenta de ejemplo.', 'seed-feed-admin');
+-- One still to be asked for its yes. Its chat is the project's own account, so the message can be tried without writing to
+-- a real shelter, and its date puts it first in line.
+INSERT OR IGNORE INTO shelters (id, slug, name, description, place_id, status) VALUES
+  ('seed-refugio-prueba', 'refugio-de-prueba-ejemplo', 'Refugio de Prueba (ejemplo)', 'Cuenta de ejemplo: su chat es el de Patiamor.', 'gazcue-distrito-nacional', 'unclaimed');
+INSERT OR IGNORE INTO shelter_feeds (shelter_id, handle, note, created_at) VALUES ('seed-refugio-prueba', 'patiamorrd', 'Cuenta de ejemplo.', '2026-01-01T00:00:00Z');
 INSERT OR IGNORE INTO pets (id, species, listed_by, shelter_id, place_id, name, sex, birth_date, birth_date_estimated, size, energy, good_with_kids, good_with_dogs, good_with_cats,
   vaccinated, sterilized, dewormed, story, needs, status, published_at, source_url, source_at, updated_at) VALUES
   ('seed-imp-luna', 'perro', 'seed-feed-admin', 'seed-huellas-sol', 'gazcue-distrito-nacional', 'Luna', 'hembra', date('now', '-2 years'), 1, 'mediano', NULL, 1, 1, NULL, 1, 0, 1,

@@ -64,7 +64,7 @@ export async function uniqueSlug(db: D1Database, name: string) {
 }
 
 export const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
-const longText = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+export const longText = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 /** Links people paste: Instagram, Facebook, a website. Kept only if they're http(s) URLs. */
 export const links = (v: unknown) =>
   (Array.isArray(v) ? v : [])

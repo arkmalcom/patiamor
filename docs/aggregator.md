@@ -15,6 +15,19 @@ This file is the contract between the API and the web app. If the code and this 
 7. **Shelters are found by hand**, on their own sites, in newspapers and in directories. Instagram is never scanned to discover them. Who is in and why: [shelters.md](shelters.md).
 8. **No monthly cost.** Everything fits the free plans; when a free allowance runs out the work waits for the next day.
 
+## Asking for the yes
+
+It happens in Instagram's own chat, from the project's account (@patiamorrd). An admin does it from the phone, in Administración → Instagram: "Por escribir" shows the next shelter, and one tap copies its message and opens its chat, where it's pasted and sent. The shelter moves to "Esperando respuesta"; from there a yes is written down (who, how and when) and starts the reading, and a no keeps anybody from writing to it again.
+
+Why not in one click, read in Meta's docs on 2026-12-25:
+
+- No app can send the first message: a chat opens to it only once the other side writes, or takes one of the few other steps Meta lists ([policy](https://developers.facebook.com/docs/messenger-platform/policy/policy-overview)).
+- The link to a chat, `https://ig.me/m/<handle>`, can't carry a text, and doesn't work on Instagram's website, only in its app ([ig.me links](https://developers.facebook.com/docs/messenger-platform/instagram/features/ig-me-links)).
+
+Answering through the API is possible for 24 hours after each message from the shelter (the same page allows a person 7 days, with a tag of its own), but the docs disagree on whether an app without App Review may do it with people who have no role in it: [one page](https://developers.facebook.com/docs/messenger-platform/instagram/features/send-message) says no, and the [pages for the other kind of login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api) tie it to owning the account. Try it with a message from an outside account before building anything on it; the account also has to allow access to its messages in Instagram's settings.
+
+Each of the 20 shelters of migration 0030 has its own message, loaded by hand; one added later gets the app's wording (`feeds.ask.default`).
+
 ## How it works
 
 ```
@@ -68,11 +81,11 @@ Code then decides; the model never does (`read.ts` for the facts, `listing.ts` f
 
 **Name** when the caption gives none: `Perrita`, `Perrito`, `Gatita`, `Gatito`; with several animals, their names ("Kira y Max") or `3 perritos`, `2 gatitas`. **Story**: the shelter's own words (its caption or, when that says nothing, the words on the picture), cut to 700 characters at a sentence, without hashtags, links, emails, or any sentence with a handle, a phone or account number, or money. **Place**: the one the caption names, taking the nearest to the shelter when several share the name; a neighbourhood more than 20 km away is taken for another one, and then, or when the caption names none, it's the shelter's.
 
-## Data (migrations 0028 to 0030)
+## Data (migrations 0028 to 0030, and 0032)
 
 - `shelters.status` gains `unclaimed`. Everything keyed on `verified` stays off for them by itself.
 - `pets.sex`, `size`, `energy` may be null. `pets.source_url` and `source_at` mark an imported animal and its post; for those, `pets.place_id` is where the animal is, and `vaccinated`/`sterilized`/`dewormed` = 0 means "not mentioned".
-- `shelter_feeds`: one Instagram account per shelter. `no_permission` (linked, not read: the start, and where stopping goes back to), `active` (the shelter said yes) or `removed` (never again). `note` says who gave permission, how and when. `added_by` is whoever turned the reading on, and is empty until then.
+- `shelter_feeds`: one Instagram account per shelter. `no_permission` (linked, not read: the start, and where stopping goes back to), `active` (the shelter said yes) or `removed` (never again). `note` says who gave permission, how and when. `added_by` is whoever turned the reading on, and is empty until then. `message`, `wrote_at` and `declined_at` (0032) keep track of asking for the yes: the first message, when an admin opened the chat to send it, and when the shelter last said no or took its yes back.
 - `shelters.donations_held`: 1 when the page was claimed with a code and no admin has confirmed its bank accounts yet (see Claiming).
 - `feed_posts`: what was read and what became of it. The caption is kept only while a post waits to be read or reviewed.
 - `shelter_claims`: who asked to manage an unclaimed shelter, and how it ended.
@@ -128,12 +141,13 @@ The answers here that are the same for everyone are cached per catalogue version
 
 - `GET /api/admin/feeds` → `{ problem, feeds, review, claims, accounts }`
   - `problem`: `null`, `"not_configured"` (no token) or `"token"` (Instagram refused it).
-  - `feeds[]`: `{ shelterId, name, slug, handle, place, shelterStatus, status, note, checkedAt, lastError, published, review, waiting }`, without the removed ones; `place` is its name
+  - `feeds[]`: `{ shelterId, name, slug, handle, place, shelterStatus, status, note, message, wroteAt, declinedAt, checkedAt, lastError, published, review, waiting }`, without the removed ones; `place` is its name. Those being read come by name, the rest in the order they were added, which is the order to write to them
   - `review[]`: `{ id, reason, url, postedAt, caption, shelter: { id, name, handle }, pet: { id, name, species, sex, size, birthDate, photo: { url, thumb, focus } } }` (`url` is null in a draft with no photo)
   - `claims[]` (waiting for an admin): `{ id, shelter: { id, name, slug, handle }, who: { name, email, phone }, about, createdAt }`
   - `accounts[]` (bank accounts to confirm): `{ shelter: { id, name, slug, handle }, who: { name, email }, donation: { accounts, note }, seen }`; `seen` goes back with the confirmation
 - `POST /api/admin/feeds` `{ handle, name, placeId, permitted?, note? }` creates the unclaimed shelter; `{ handle, shelterId, permitted?, note? }` adds the account to a shelter that's already here. `permitted: true` means the shelter said yes and needs the `note`. Nothing is read from Instagram here; the first check fills an empty description and website from the account. → 201 `{ feed }`. 400 `invalid_handle`, `invalid_name`, `invalid_place`, `note_required`; 409 `already_added`, `removed_by_request`; 404 `not_found`.
 - `PUT /api/admin/feeds/:shelterId` `{ status?: "active" | "no_permission", note? }` → `{ feed }`. `active` records the shelter's yes and needs the `note` (400 `note_required`); `no_permission` stops the reading and forgets what wasn't published. 409 `removed_by_request` on a removed account.
+- `POST /api/admin/feeds/:shelterId/ask` `{ wrote: boolean, message? }` or `{ declined: boolean }` → `{ feed }`: keeps track of asking for the yes. `wrote: true` keeps the message as it was sent; `false` undoes either. 400 `invalid_request`; 404 when the account is already read, or removed.
 - `POST /api/admin/feeds/:shelterId/check` → `{ found, waiting }`: checks it now, then reads one waiting post. 409 `not_active` unless it's `active`; 404 `account_not_found` (not there, private, or not a professional account); 503 `not_configured`, `instagram_unavailable`.
 - `POST /api/admin/feeds/:shelterId/remove` → `{ removed: <animals deleted> }`: the shelter's page, its imported animals and their photos go, and the account can't be added again. 409 `claimed` when somebody owns the shelter.
 - `POST /api/admin/posts/:id/publish` → `{ pet: { id, status } }`. 409 `photo_required`.
@@ -147,7 +161,7 @@ The answers here that are the same for everyone are cached per catalogue version
 
 ## Web
 
-- `/refugios`: every shelter. `/refugios/:slug`: its page, its animals, and claiming it. `/refugio/admin/instagram`: drafts to review, claims, bank accounts to confirm, and the Instagram accounts, with permission and without.
+- `/refugios`: every shelter. `/refugios/:slug`: its page, its animals, and claiming it. `/refugio/admin/instagram`: drafts to review, claims, bank accounts to confirm, and the Instagram accounts: to write to, waiting for an answer, with permission, and those that said no.
 - Cards and profiles show the facts that are known and leave out the rest.
 - Size, sex and energy filters let unknowns through, after the animals that match, with that fact shown as unconfirmed. "Se lleva bien con" stays strict: unknown never passes.
 - "Quiero adoptar" on an `external` animal opens a sheet with the shelter's Instagram: a message to copy, the chat (`https://ig.me/m/<handle>`; it can't be prefilled) and the original post. No sign-in, no slot in Mi lista.

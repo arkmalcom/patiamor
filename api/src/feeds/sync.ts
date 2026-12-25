@@ -390,7 +390,9 @@ export async function stopReading(env: Env, shelterId: string) {
   const db = env.DB;
   // This batch also takes away what a step in progress needs to add anything: the feed's 'active' and the post's row.
   await db.batch([
-    db.prepare("UPDATE shelter_feeds SET status = 'no_permission', checked_at = NULL, last_error = NULL WHERE shelter_id = ?").bind(shelterId),
+    db
+      .prepare("UPDATE shelter_feeds SET declined_at = CASE status WHEN 'active' THEN ? ELSE declined_at END, status = 'no_permission', checked_at = NULL, last_error = NULL WHERE shelter_id = ?")
+      .bind(nowIso(), shelterId),
     db.prepare("DELETE FROM feed_posts WHERE shelter_id = ? AND state = 'new' AND pet_id IS NULL").bind(shelterId),
     // Without its hash, the edit counts as one again.
     db.prepare(`UPDATE feed_posts SET ${BACK}, caption_hash = '' WHERE shelter_id = ? AND state = 'new'`).bind(shelterId),

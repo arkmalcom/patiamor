@@ -23,7 +23,7 @@ The first mobile route is the installable web app (free; the stores aren't neede
 - **Adopters (regular users):** people in the Dominican Republic looking for a dog or cat to adopt near them. They browse freely without an account; signing in is required to save dogs to their list and to act.
 - **Shelter owners / maintainers:** edit their animals, answer requests and mark pets as adopted, through a restricted admin view scoped to their own shelter. Most shelters don't list in the app: they post adoptions on their own Instagram, and the app reads those posts once the shelter says yes (see "Animals from Instagram"). Whoever runs such a shelter can claim its page, or ask to be taken off.
 - **Private listers ("Particular", built 2026-10-16):** individuals outside any shelter rehoming pets (e.g. a family whose dog or cat had a litter). An admin approves the person, not each listing; from then on they list like a small shelter (see "Private listers" below).
-- **Admins (platform owner):** full access across shelters and users. They also add shelters found on the web, write down who gave permission to read an Instagram account, review the drafts the reader is unsure of, decide claims, and confirm the bank accounts of shelters claimed with a code.
+- **Admins (platform owner):** full access across shelters and users. They also add shelters found on the web, ask each one for permission to read its Instagram (one tap copies the message and opens the chat) and write down who gave it, review the drafts the reader is unsure of, decide claims, and confirm the bank accounts of shelters claimed with a code.
 
 ## Product Purpose
 

@@ -160,7 +160,7 @@ describe('who can look after one', () => {
 
   it('answers 404 to anyone who is not an admin on every admin route of the feeds', async () => {
     const user = await signIn();
-    for (const [method, path] of [['GET', '/api/admin/feeds'], ['POST', '/api/admin/feeds'], ['PUT', '/api/admin/feeds/x'], ['POST', '/api/admin/feeds/x/check'], ['POST', '/api/admin/feeds/x/remove'], ['POST', '/api/admin/posts/x/publish'], ['POST', '/api/admin/posts/x/discard'], ['POST', '/api/admin/claims/x'], ['POST', '/api/admin/accounts/x/confirm']])
+    for (const [method, path] of [['GET', '/api/admin/feeds'], ['POST', '/api/admin/feeds'], ['PUT', '/api/admin/feeds/x'], ['POST', '/api/admin/feeds/x/ask'], ['POST', '/api/admin/feeds/x/check'], ['POST', '/api/admin/feeds/x/remove'], ['POST', '/api/admin/posts/x/publish'], ['POST', '/api/admin/posts/x/discard'], ['POST', '/api/admin/claims/x'], ['POST', '/api/admin/accounts/x/confirm']])
       expect((await api(path, { method, cookie: user.cookie, ...(method === 'GET' ? {} : { body: {} }) })).status, `${method} ${path}`).toBe(404);
     expect((await api('/api/admin/feeds')).status).toBe(404);
   });
@@ -202,6 +202,28 @@ describe('the admin console for feeds', () => {
     expect((await put({ status: 'no_permission' })).json.feed).toMatchObject({ status: 'no_permission', review: 0, note: 'Marta dijo que sí por WhatsApp.' });
     expect((await api(`/api/admin/posts/${draft}/publish`, { method: 'POST', cookie, body: {} })).status).toBe(404);
     expect((await put({ status: 'active' })).json).toEqual({ error: 'note_required' });
+  });
+
+  it('keeps track of asking for that yes: the message, when it was sent, and a no', async () => {
+    const { cookie } = await signIn({ admin: true });
+    const s = await unclaimed({ feed: 'no_permission' });
+    const next = await unclaimed({ feed: 'no_permission' });
+    const ask = (body: Record<string, unknown>) => api(`/api/admin/feeds/${s.id}/ask`, { method: 'POST', cookie, body });
+    const put = (body: Record<string, unknown>) => api(`/api/admin/feeds/${s.id}`, { method: 'PUT', cookie, body });
+    const { feeds } = (await api('/api/admin/feeds', { cookie })).json as { feeds: { shelterId: string }[] };
+    // In the order they were added, which is the order to write to them.
+    expect(feeds.filter((f) => [s.id, next.id].includes(f.shelterId))).toMatchObject([{ shelterId: s.id, message: null, wroteAt: null, declinedAt: null }, { shelterId: next.id }]);
+
+    expect((await ask({})).json).toEqual({ error: 'invalid_request' });
+    expect((await ask({ wrote: true, message: ' ¡Hola!\n\n¿Nos dan permiso? ' })).json.feed).toMatchObject({ message: '¡Hola!\n\n¿Nos dan permiso?', wroteAt: expect.any(String), status: 'no_permission' });
+    expect((await ask({ wrote: false })).json.feed).toMatchObject({ message: '¡Hola!\n\n¿Nos dan permiso?', wroteAt: null });
+    expect((await ask({ declined: true })).json.feed).toMatchObject({ declinedAt: expect.any(String), status: 'no_permission' });
+    expect((await ask({ declined: false })).json.feed).toMatchObject({ declinedAt: null });
+
+    // After the yes there is nothing left to ask, and taking it back is a no.
+    expect((await put({ status: 'active', note: 'Por Instagram, el 26 de diciembre.' })).json.feed).toMatchObject({ status: 'active' });
+    expect((await ask({ wrote: true })).json).toEqual({ error: 'not_found' });
+    expect((await put({ status: 'no_permission' })).json.feed).toMatchObject({ declinedAt: expect.any(String) });
   });
 
   it('adds a shelter that already said yes, and its first check fills the page from its bio', async () => {
@@ -273,7 +295,9 @@ describe("the owner's switch for reading their Instagram", () => {
     await env.DB.prepare("INSERT INTO shelter_members (shelter_id, user_id, role) VALUES (?, ?, 'owner')").bind(s.id, owner.id).run();
     const set = (active: unknown) => api(`/api/portal/shelters/${s.id}/feed`, { method: 'PUT', cookie: owner.cookie, body: { active } });
     expect((await set('si')).status).toBe(400);
+    const declined = () => env.DB.prepare('SELECT declined_at FROM shelter_feeds WHERE shelter_id = ?').bind(s.id).first('declined_at');
     expect((await set(false)).json.feed.status).toBe('no_permission');
+    expect(await declined()).toBeNull(); // there was no yes to take back
     expect((await set(true)).json.feed.status).toBe('active');
     expect(await env.DB.prepare('SELECT added_by FROM shelter_feeds WHERE shelter_id = ?').bind(s.id).first()).toEqual({ added_by: owner.id });
 
@@ -285,6 +309,7 @@ describe("the owner's switch for reading their Instagram", () => {
     const draft = await inReview(s.id, await imported(s, 'Borrador'));
     await env.DB.prepare("UPDATE shelter_feeds SET checked_at = '2026-12-20T00:00:00Z' WHERE shelter_id = ?").bind(s.id).run();
     expect((await set(false)).json.feed).toMatchObject({ status: 'no_permission', checkedAt: null });
+    expect(await declined()).toEqual(expect.any(String));
     expect((await env.DB.prepare('SELECT id FROM feed_posts WHERE shelter_id = ?').bind(s.id).all()).results).toEqual([{ id: `shown-${s.id}` }]);
     expect((await env.DB.prepare('SELECT id FROM pets WHERE shelter_id = ?').bind(s.id).all()).results).toEqual([{ id: animal }]);
     forgetCatalogVersion();

@@ -440,6 +440,10 @@ export interface AdminFeed {
   /** 'no_permission': the shelter hasn't said yes to its posts being read. */
   status: 'no_permission' | 'active';
   note: string | null;
+  /** The message that asks for that yes (null: the app's own), when an admin sent it, and when the shelter said no. */
+  message: string | null;
+  wroteAt: string | null;
+  declinedAt: string | null;
   checkedAt: string | null;
   lastError: string | null;
   published: number;
@@ -642,6 +646,8 @@ export const api = {
   adminAddFeed: (form: FeedAdd) => call<{ feed: AdminFeed }>('/api/admin/feeds', 'POST', form).then((r) => r.feed),
   adminSetFeed: (shelterId: string, change: { status?: 'no_permission' | 'active'; note?: string }) =>
     call<{ feed: AdminFeed }>(`/api/admin/feeds/${encodeURIComponent(shelterId)}`, 'PUT', change).then((r) => r.feed),
+  adminAskFeed: (shelterId: string, step: { wrote: boolean; message?: string } | { declined: boolean }) =>
+    call<{ feed: AdminFeed }>(`/api/admin/feeds/${encodeURIComponent(shelterId)}/ask`, 'POST', step).then((r) => r.feed),
   adminCheckFeed: (shelterId: string) => call<{ found: number; waiting: number }>(`/api/admin/feeds/${encodeURIComponent(shelterId)}/check`, 'POST', {}),
   adminRemoveFeed: (shelterId: string) => call<{ removed: number }>(`/api/admin/feeds/${encodeURIComponent(shelterId)}/remove`, 'POST', {}),
   adminPublishPost: (id: string) => call<{ pet: { id: string; status: PetStatus } }>(`/api/admin/posts/${encodeURIComponent(id)}/publish`, 'POST', {}).then((r) => r.pet),

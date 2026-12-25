@@ -7,7 +7,7 @@ import { ACCOUNTS_SEEN, ACCOUNTS_WAIT } from '../donations';
 import type { AppContext } from '../env';
 import { photoUrl } from '../pets';
 import { placeById } from '../places';
-import { text, uniqueSlug } from '../portal';
+import { longText, text, uniqueSlug } from '../portal';
 import { approveClaim, claimView, type ClaimRow } from './claims';
 import { parseHandle } from './instagram';
 import { FeedError } from './source';
@@ -22,15 +22,15 @@ export const feedAdmin = new Hono<AppContext>();
 const log = (db: D1Database, adminId: string, action: string, type: string, id: string, note: string | null = null) =>
   db.prepare('INSERT INTO admin_actions (id, admin_id, action, subject_type, subject_id, note) VALUES (?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), adminId, action, type, id, note);
 
-const FEED_SQL = `SELECT f.shelter_id, s.name, s.slug, pl.name AS place, s.status AS shelter_status, f.handle, f.status, f.note, f.checked_at, f.last_error,
+const FEED_SQL = `SELECT f.shelter_id, s.name, s.slug, pl.name AS place, s.status AS shelter_status, f.handle, f.status, f.note, f.message, f.wrote_at, f.declined_at, f.checked_at, f.last_error,
     (SELECT count(*) FROM pets d WHERE d.shelter_id = s.id AND d.source_url IS NOT NULL AND d.status IN ('available', 'reserved')) AS published,
     (SELECT count(*) FROM feed_posts p WHERE p.shelter_id = s.id AND p.state = 'review') AS review,
     (SELECT count(*) FROM feed_posts p WHERE p.shelter_id = s.id AND p.state = 'new') AS waiting
   FROM shelter_feeds f JOIN shelters s ON s.id = f.shelter_id JOIN places pl ON pl.id = s.place_id`;
-type FeedRow = { shelter_id: string; name: string; slug: string; place: string; shelter_status: string; handle: string; status: string; note: string | null; checked_at: string | null; last_error: string | null; published: number; review: number; waiting: number };
+type FeedRow = { shelter_id: string; name: string; slug: string; place: string; shelter_status: string; handle: string; status: string; note: string | null; message: string | null; wrote_at: string | null; declined_at: string | null; checked_at: string | null; last_error: string | null; published: number; review: number; waiting: number };
 const feedView = (r: FeedRow) => ({
   shelterId: r.shelter_id, name: r.name, slug: r.slug, handle: r.handle, place: r.place, shelterStatus: r.shelter_status, status: r.status, note: r.note,
-  checkedAt: r.checked_at, lastError: r.last_error, published: r.published, review: r.review, waiting: r.waiting,
+  message: r.message, wroteAt: r.wrote_at, declinedAt: r.declined_at, checkedAt: r.checked_at, lastError: r.last_error, published: r.published, review: r.review, waiting: r.waiting,
 });
 const feedFor = async (db: D1Database, shelterId: string) => {
   const r = await db.prepare(`${FEED_SQL} WHERE f.shelter_id = ?`).bind(shelterId).first<FeedRow>();
@@ -40,7 +40,8 @@ const feedFor = async (db: D1Database, shelterId: string) => {
 feedAdmin.get('/feeds', async (c) => {
   const db = c.env.DB;
   const [{ results: feeds }, { results: review }, { results: waiting }, { results: held }] = await Promise.all([
-    db.prepare(`${FEED_SQL} WHERE f.status != 'removed' ORDER BY s.name LIMIT 300`).all<FeedRow>(),
+    // Those being read by name; the rest as they were added, which is the order to write to them.
+    db.prepare(`${FEED_SQL} WHERE f.status != 'removed' ORDER BY CASE f.status WHEN 'active' THEN s.name END, f.created_at, f.rowid LIMIT 300`).all<FeedRow>(),
     db
       .prepare(
         `SELECT p.id, p.reason, p.url, p.posted_at, p.caption, s.id AS shelter_id, s.name AS shelter, f.handle, d.id AS pet_id, d.name, d.species, d.sex, d.size, d.birth_date,
@@ -150,6 +151,26 @@ feedAdmin.put('/feeds/:shelterId', async (c) => {
       .bind(b.status ?? null, note === undefined ? 0 : 1, note ?? null, saysYes ? 1 : 0, admin.id, id),
     log(db, admin.id, saysYes ? 'feed.permission' : 'feed.update', 'shelter', id, saysYes ? note : `${b.status ?? ''}`),
   ]);
+  return c.json({ feed: await feedFor(db, id) });
+});
+
+// Asking for that yes: `wrote` when an admin opens the shelter's chat with the message copied (false: it wasn't sent
+// after all), `declined` when the shelter says no (false: that was a slip).
+feedAdmin.post('/feeds/:shelterId/ask', async (c) => {
+  const id = c.req.param('shelterId');
+  const db = c.env.DB;
+  const b = await c.req.json<{ wrote?: unknown; message?: unknown; declined?: unknown }>().catch(() => ({}) as { wrote?: unknown; message?: unknown; declined?: unknown });
+  const when = (yes: boolean) => (yes ? nowIso() : null);
+  const asking = "WHERE shelter_id = ? AND status = 'no_permission' RETURNING shelter_id";
+  const change =
+    typeof b.wrote === 'boolean'
+      ? db.prepare(`UPDATE shelter_feeds SET wrote_at = ?, message = coalesce(?, message) ${asking}`).bind(when(b.wrote), longText(b.message, 1000) || null, id)
+      : typeof b.declined === 'boolean'
+        ? db.prepare(`UPDATE shelter_feeds SET declined_at = ? ${asking}`).bind(when(b.declined), id)
+        : null;
+  if (!change) return c.json({ error: 'invalid_request' }, 400);
+  if (!(await change.all()).results.length) return c.json({ error: 'not_found' }, 404);
+  await log(db, c.get('user')!.id, 'feed.ask', 'shelter', id, typeof b.wrote === 'boolean' ? `wrote: ${b.wrote}` : `declined: ${b.declined}`).run();
   return c.json({ feed: await feedFor(db, id) });
 });
 
