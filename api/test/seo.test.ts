@@ -83,7 +83,7 @@ describe('sitemap.xml', () => {
     expect(r.text).toContain(`<loc>${ORIGIN}/en/terms</loc>`);
     expect(r.text).toMatch(new RegExp(`<loc>${ORIGIN}/mascota/${open}</loc><lastmod>\\d{4}-\\d\\d-\\d\\dT[\\d:]+Z</lastmod>`));
     for (const id of [reserved, adopted, tooYoung]) expect(r.text).not.toContain(id);
-    expect(r.text).not.toContain('/refugio');
+    expect(r.text).not.toMatch(/\/refugio(?!s)/); // the portal is private; the public shelter pages (/refugios) are listed
   });
 });
 

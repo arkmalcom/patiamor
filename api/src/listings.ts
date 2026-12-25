@@ -45,18 +45,20 @@ const isDate = (v: string, min: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Num
 
 /** The fields of a listing, validated; `error` names the first problem. `cap` is the shelter's fee cap;
  *  `keptFee` is the fee the listing already has, which may stay even if the cap is now lower. */
-function readPet(b: Record<string, unknown>, cap: number, keptFee: number | null = null) {
+function readPet(b: Record<string, unknown>, cap: number, keptFee: number | null = null, imported = false) {
   const goodWith = (b.goodWith ?? {}) as Record<string, unknown>;
   const health = (b.health ?? {}) as Record<string, unknown>;
+  // An animal imported from an Instagram post (feeds/) may have no sex, size, energy or birth date: its post didn't say.
+  const unknown = (v: unknown) => imported && (v === null || v === undefined || v === '');
   const fee = b.adoptionFeeDop === null || b.adoptionFeeDop === undefined || b.adoptionFeeDop === '' ? null : Number(b.adoptionFeeDop);
   const pet = {
     species: b.species,
     name: text(b.name, 40).replace(/\s+/g, ' '),
-    sex: b.sex,
+    sex: unknown(b.sex) ? null : b.sex,
     birthDate: text(b.birthDate, 10),
     birthDateEstimated: flag(b.birthDateEstimated),
-    size: b.size,
-    energy: b.energy,
+    size: unknown(b.size) ? null : b.size,
+    energy: unknown(b.energy) ? null : b.energy,
     kids: tri(goodWith.kids),
     dogs: tri(goodWith.dogs),
     cats: tri(goodWith.cats),
@@ -71,10 +73,10 @@ function readPet(b: Record<string, unknown>, cap: number, keptFee: number | null
   let error: string | null = null;
   if (!oneOf(SPECIES, pet.species)) error = 'invalid_species';
   else if (pet.name.length < 1) error = 'invalid_name';
-  else if (!oneOf(SEXES, pet.sex)) error = 'invalid_sex';
-  else if (!isDate(pet.birthDate, daysAgo(30 * 366))) error = 'invalid_birth_date';
-  else if (!oneOf(SIZES, pet.size)) error = 'invalid_size';
-  else if (!oneOf(ENERGIES, pet.energy)) error = 'invalid_energy';
+  else if (!(imported && pet.sex === null) && !oneOf(SEXES, pet.sex)) error = 'invalid_sex';
+  else if (!(imported && !pet.birthDate) && !isDate(pet.birthDate, daysAgo(30 * 366))) error = 'invalid_birth_date';
+  else if (!(imported && pet.size === null) && !oneOf(SIZES, pet.size)) error = 'invalid_size';
+  else if (!(imported && pet.energy === null) && !oneOf(ENERGIES, pet.energy)) error = 'invalid_energy';
   else if (fee !== null && !(Number.isInteger(fee) && fee >= 0 && fee <= MAX_FEE_DOP)) error = 'invalid_fee';
   else if (fee !== null && cap === 0) error = 'fee_not_allowed'; // a private lister: no fee at all, not even 0
   else if (fee !== null && fee > cap && fee !== keptFee) error = 'fee_over_cap';
@@ -86,10 +88,12 @@ function readPet(b: Record<string, unknown>, cap: number, keptFee: number | null
 const textsOf = (pet: { name: string; story: string; needs: string[] }) => [pet.name, pet.story, pet.needs.join('\n')];
 
 /** What a listing needs before adopters can see it; null when it's ready. */
-export function publishProblem(shelterStatus: string, pet: { birthDate: string; story: string }, photos: number) {
-  if (shelterStatus !== 'verified') return 'shelter_not_verified';
-  if (pet.birthDate > daysAgo(MIN_AGE_DAYS)) return 'too_young';
-  if (pet.story.length < MIN_STORY) return 'story_required';
+export function publishProblem(shelterStatus: string, pet: { birthDate: string | null; story: string }, photos: number, imported = false) {
+  // An animal imported from a post (feeds/) can be public while its shelter is unclaimed, and needs no story: its
+  // post said what it said.
+  if (shelterStatus !== 'verified' && !(imported && shelterStatus === 'unclaimed')) return 'shelter_not_verified';
+  if (pet.birthDate && pet.birthDate > daysAgo(MIN_AGE_DAYS)) return 'too_young';
+  if (!imported && pet.story.length < MIN_STORY) return 'story_required';
   if (photos < 1) return 'photo_required';
   return null;
 }
@@ -122,12 +126,14 @@ listings.get('/shelters/:id/pets', async (c) => {
   const s = await db.prepare('SELECT id, name, status, place_id, fee_cap_dop, kind FROM shelters WHERE id = ?').bind(id).first<{ id: string; name: string; status: string; place_id: string; fee_cap_dop: number | null; kind: string }>();
   if (!s) return c.json({ error: 'not_found' }, 404);
   const { results } = await db
-    .prepare(`SELECT ${SUMMARY_COLUMNS}, d.updated_at FROM pets d ${PET_JOINS} WHERE d.shelter_id = ? ORDER BY d.updated_at DESC LIMIT 500`)
+    .prepare(
+      `SELECT ${SUMMARY_COLUMNS}, d.updated_at, d.source_at, ${POST_SQL} AS post FROM pets d ${PET_JOINS} WHERE d.shelter_id = ? ORDER BY d.updated_at DESC LIMIT 500`,
+    )
     .bind(id)
-    .all<SummaryRow & { updated_at: string }>();
+    .all<SummaryRow & { updated_at: string; source_at: string | null; post: string | null }>();
   return c.json({
     shelter: { id: s.id, name: s.name, status: s.status, place: placeById(s.place_id) ?? null, role, feeCapDop: feeCap(s), kind: s.kind },
-    pets: results.map((r) => ({ ...summary(r), openRequests: r.open_requests, updatedAt: r.updated_at })),
+    pets: results.map((r) => ({ ...summary(r), openRequests: r.open_requests, updatedAt: r.updated_at, imported: importedOf(r, r.post) })),
   });
 });
 
@@ -147,7 +153,7 @@ listings.post('/shelters/:id/pets', async (c) => {
   // A private lister's limit counts the animals they have up now; a shelter's counts everything not adopted, as before.
   const counted = w.shelter.kind === 'private' ? "status NOT IN ('adopted', 'withdrawn')" : "status != 'adopted'";
   const count = await c.env.DB.prepare(`SELECT count(*) AS n FROM pets WHERE shelter_id = ? AND ${counted}`).bind(w.shelter.id).first<{ n: number }>();
-  const limit = w.shelter.kind === 'private' ? MAX_PETS.private : w.shelter.status === 'verified' ? MAX_PETS.verified : MAX_PETS.other;
+  const limit = w.shelter.kind === 'private' ? MAX_PETS.private : ['verified', 'unclaimed'].includes(w.shelter.status) ? MAX_PETS.verified : MAX_PETS.other;
   if ((count?.n ?? 0) >= limit) return c.json({ error: 'too_many_pets', max: limit }, 409);
 
   const id = crypto.randomUUID();
@@ -173,13 +179,21 @@ listings.post('/shelters/:id/pets', async (c) => {
 });
 
 type PetRow = {
-  id: string; shelter_id: string | null; species: string; name: string; sex: string; birth_date: string | null; birth_date_estimated: number;
-  size: string; energy: string; good_with_kids: number | null; good_with_dogs: number | null; good_with_cats: number | null;
+  id: string; shelter_id: string | null; species: string; name: string; sex: string | null; birth_date: string | null; birth_date_estimated: number;
+  size: string | null; energy: string | null; source_url: string | null; source_at: string | null; good_with_kids: number | null; good_with_dogs: number | null; good_with_cats: number | null;
   vaccinated: number; sterilized: number; dewormed: number; story: string; needs: string; adoption_fee_dop: number | null;
   in_care_since: string | null; status: string; published_at: string | null; open_requests: number; requests_paused: number; updated_at: string;
   review_reason: string | null; review_words: string | null; review_at: string | null;
 };
 const triOut = (v: number | null) => (v === null ? null : v === 1);
+
+/** The latest post an animal was imported from, as the JSON the listing queries read it. */
+const POST_SQL = `(SELECT json_object('state', f.state, 'reason', f.reason) FROM feed_posts f WHERE f.pet_id = d.id ORDER BY f.posted_at DESC LIMIT 1)`;
+/** Where an imported animal came from, and why it's still a draft (null when it isn't one, or wasn't imported). */
+const importedOf = (r: { source_url: string | null; source_at: string | null }, post: string | null) => {
+  const p = post ? (JSON.parse(post) as { state: string; reason: string | null }) : null;
+  return r.source_url ? { url: r.source_url, postedAt: r.source_at, reason: p?.state === 'review' ? p.reason : null } : null;
+};
 
 async function petForMember(c: C, petId: string) {
   const row = await c.env.DB.prepare('SELECT * FROM pets WHERE id = ?').bind(petId).first<PetRow>();
@@ -193,6 +207,7 @@ listings.get('/pets/:id', async (c) => {
   const found = await petForMember(c, c.req.param('id'));
   if (!found) return c.json({ error: 'not_found' }, 404);
   const { row: r } = found;
+  const post = await c.env.DB.prepare(`SELECT ${POST_SQL} AS post FROM pets d WHERE d.id = ?`).bind(r.id).first<{ post: string | null }>();
   const s = await c.env.DB.prepare('SELECT id, name, status, place_id, fee_cap_dop, kind FROM shelters WHERE id = ?')
     .bind(r.shelter_id)
     .first<{ id: string; name: string; status: string; place_id: string; fee_cap_dop: number | null; kind: string }>();
@@ -220,6 +235,7 @@ listings.get('/pets/:id', async (c) => {
       requestsPaused: r.requests_paused === 1,
       openRequests: r.open_requests,
       updatedAt: r.updated_at,
+      imported: importedOf(r, post?.post ?? null),
       photos: photos.map((p) => ({ id: p.id, url: photoUrl(p.r2_key), thumb: photoUrl(p.thumb_key), focus: p.focus })),
       // Why it's hidden while Patiamor reviews it.
       review: r.status === 'in_review' && r.review_reason ? { reason: r.review_reason, words: JSON.parse(r.review_words ?? '[]') as string[], at: r.review_at } : null,
@@ -236,14 +252,15 @@ listings.put('/pets/:id', async (c) => {
   if ('error' in w) return c.json({ error: w.error }, w.status);
   const body = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
   // A fee set before the cap (or before an admin lowered it) can stay as it is; changing it must fit.
-  const { pet, error } = readPet(body, feeCap(w.shelter), found.row.adoption_fee_dop);
+  const imported = !!found.row.source_url;
+  const { pet, error } = readPet(body, feeCap(w.shelter), found.row.adoption_fee_dop, imported);
   if (error) return c.json(error === 'fee_over_cap' ? { error, cap: feeCap(w.shelter) } : { error }, 400);
 
   const current = found.row.status;
   const status = current === 'draft' && body.publish === true ? 'available' : current;
   if (status !== 'draft' && status !== 'withdrawn') {
     const photos = await c.env.DB.prepare('SELECT count(*) AS n FROM pet_photos WHERE pet_id = ?').bind(found.row.id).first<{ n: number }>();
-    const problem = publishProblem(w.shelter.status, pet, photos?.n ?? 0);
+    const problem = publishProblem(w.shelter.status, pet, photos?.n ?? 0, imported);
     if (problem) return c.json({ error: problem }, 409);
   }
   const now = nowIso();
@@ -254,11 +271,13 @@ listings.put('/pets/:id', async (c) => {
      WHERE id = ?`,
   )
     .bind(
-      pet.species, pet.name, pet.sex, pet.birthDate, pet.birthDateEstimated, pet.size, pet.energy,
+      pet.species, pet.name, pet.sex, pet.birthDate || null, pet.birthDateEstimated, pet.size, pet.energy,
       pet.kids, pet.dogs, pet.cats, pet.vaccinated, pet.sterilized, pet.dewormed,
       pet.story, JSON.stringify(pet.needs), pet.fee, pet.inCareSince, status, status === 'available' ? now : null, now, found.row.id,
     )
     .run();
+  // Publishing an imported draft settles its place in the review queue (feeds/admin.ts).
+  if (imported && current === 'draft' && status === 'available') await c.env.DB.prepare("UPDATE feed_posts SET state = 'published', caption = NULL WHERE pet_id = ? AND state = 'review'").bind(found.row.id).run();
   if (status !== 'draft') forgetCatalogVersion();
   // A live listing whose text now talks about money goes to review (PAT-16). Words an admin already let
   // through (review_words with no reason) don't count again.

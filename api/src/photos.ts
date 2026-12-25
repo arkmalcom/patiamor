@@ -24,12 +24,12 @@ type C = Context<AppContext>;
 
 const MAX_PHOTOS = 5;
 const MAX_BODY = 1_000_000; // bytes of JSON: both images, base64, with room to spare
-const FULL = { maxBytes: 600_000, maxEdge: 2048, minEdge: 400 };
-const THUMB = { maxBytes: 80_000, maxEdge: 640, minEdge: 120 };
+export const FULL = { maxBytes: 600_000, maxEdge: 2048, minEdge: 400 };
+export const THUMB = { maxBytes: 80_000, maxEdge: 640, minEdge: 120 };
 const USER_DAILY = 100; // a shelter listing 20 animals with 5 photos each, in one day
 const GLOBAL_DAILY = 1000;
-const STORAGE_MAX = 8 * 1024 ** 3; // stop well short of the free 10 GB
-const KEY = /^(pets|cases|lost)\/[a-z0-9-]{1,64}\/[0-9a-f]{32}(-t)?\.(webp|jpg)$/;
+export const STORAGE_MAX = 8 * 1024 ** 3; // stop well short of the free 10 GB
+const KEY = /^(pets|cases|lost|feeds)\/[a-z0-9-]{1,64}\/[0-9a-f]{32}(-t)?\.(webp|jpg)$/;
 const FOCUS = /^(\d{1,3})% (\d{1,3})%$/;
 
 type ImageInfo = { type: 'image/jpeg' | 'image/webp'; width: number; height: number };
@@ -98,7 +98,7 @@ function decodeBase64(v: unknown, maxBytes: number): Uint8Array | null {
 }
 
 /** Checks one image against its limits; returns its info or an error code. */
-function check(bytes: Uint8Array | null, limits: typeof FULL): ImageInfo | string {
+export function check(bytes: Uint8Array | null, limits: typeof FULL): ImageInfo | string {
   if (!bytes || bytes.length > limits.maxBytes) return 'image_too_large';
   const info = inspectImage(bytes);
   if (!info) return 'invalid_image';
@@ -107,7 +107,7 @@ function check(bytes: Uint8Array | null, limits: typeof FULL): ImageInfo | strin
   return info;
 }
 
-const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
+export const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const ext = (type: ImageInfo['type']) => (type === 'image/webp' ? 'webp' : 'jpg');
 const today = () => new Date().toISOString().slice(0, 10);
 export const validFocus = (v: unknown): v is string => {
@@ -277,7 +277,8 @@ async function deletePhoto(c: C, found: Found) {
   return c.json({ ok: true });
 }
 
-/** GET /api/photos/:key. Keys are content hashes, so a copy never goes stale: cached for a year. */
+/** GET /api/photos/:key. Keys are content hashes, so a copy never goes stale: cached for a year. Photos copied from
+ *  Instagram (feeds/) only for a day, so those of a shelter that asks to be removed don't linger in caches. */
 export async function servePhoto(c: C) {
   const key = c.req.param('key') ?? '';
   if (!KEY.test(key)) return c.json({ error: 'not_found' }, 404);
@@ -292,7 +293,7 @@ export async function servePhoto(c: C) {
   const res = new Response(object.body, {
     headers: {
       'Content-Type': key.endsWith('.webp') ? 'image/webp' : 'image/jpeg', // from the key we made, not from upload metadata
-      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Cache-Control': key.startsWith('feeds/') ? 'public, max-age=86400' : 'public, max-age=31536000, immutable',
       ETag: object.httpEtag,
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",

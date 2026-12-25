@@ -1,4 +1,4 @@
-import { Globe, House, LogOut, Scale } from 'lucide';
+import { Globe, LogOut, Scale } from 'lucide';
 import { api } from '../api';
 import { html, icon, mount } from '../dom';
 import { t } from '../i18n';
@@ -23,25 +23,18 @@ export function renderAccount(root: HTMLElement) {
                 <button class="button button--outline" type="button" data-signout>${icon(LogOut, 18)}${t('account.signOut')}</button>`
             : html`<p>${t('account.signedOut')}</p><div class="account__auth" data-auth></div>`}
         </div>
-        <div class="account__row">
-          ${icon(Globe, 20)}
-          <span><strong>${t('account.language')}</strong><br /><span class="muted">${t('account.languageValue')}</span></span>
-        </div>
-        <div class="account__shelter" data-frame="anil">
-          <span class="shelter__mark" aria-hidden="true">${icon(House, 22)}</span>
-          <div>
-            <h2 class="account__shelter-title">${t('account.shelterTitle')}</h2>
-            <p>${t('account.shelterBody')}</p>
-            ${user?.shelters?.length
-              ? html`<p class="account__shelters">${user.shelters.map((sh) => html`<span>${sh.name} · ${t(`portal.status.${(sh.status ?? 'pending') as 'pending'}`)}</span>`)}</p>`
-              : ''}
-            <a class="button button--ink" href="/refugio">${user?.shelters?.length ? t('account.shelterPortal') : t('account.shelterCta')}</a>
-          </div>
-        </div>
-        <div class="account__row">
-          ${icon(Scale, 20)}
-          <span><strong>${t('legal.account')}</strong>${legalLinks()}</span>
-        </div>
+        <section class="account__block" aria-labelledby="account-shelter">
+          <h2 class="section-title" id="account-shelter">${t('account.shelterTitle')}</h2>
+          <p>${t('account.shelterBody')}</p>
+          ${user?.shelters?.length
+            ? html`<p class="account__shelters">${user.shelters.map((sh) => html`<span>${sh.name} · ${t(`portal.status.${(sh.status ?? 'pending') as 'pending'}`)}</span>`)}</p>`
+            : ''}
+          <a class="button button--outline" href="/refugio">${user?.shelters?.length ? t('account.shelterPortal') : t('account.shelterCta')}</a>
+        </section>
+        <ul class="menu menu--card">
+          <li class="menu__row">${icon(Globe, 22)}<span class="menu__text"><strong>${t('account.language')}</strong><span class="muted">${t('account.languageValue')}</span></span></li>
+          <li class="menu__row">${icon(Scale, 22)}<span class="menu__text"><strong>${t('legal.account')}</strong>${legalLinks()}</span></li>
+        </ul>
         ${DEMO ? html`<p class="sample-note">${t('app.sampleNote')}</p>` : ''}
       </section>`,
   );

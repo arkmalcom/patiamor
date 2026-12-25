@@ -48,7 +48,7 @@ export function sitemap(c: C) {
     const { results } = await c.env.DB.prepare(
       `SELECT d.id, d.updated_at FROM pets d LEFT JOIN shelters s ON s.id = d.shelter_id WHERE ${VISIBLE} ORDER BY d.updated_at DESC LIMIT ?`,
     )
-      .bind(SITEMAP_LIMIT - 1000)
+      .bind(SITEMAP_LIMIT - 2000)
       .all<{ id: string; updated_at: string }>();
     // At most 200 open (cases.ts), so they fit in the room left above.
     const { results: open } = await c.env.DB.prepare(
@@ -58,6 +58,8 @@ export function sitemap(c: C) {
     const { results: posts } = await c.env.DB.prepare(
       `SELECT l.id, l.active_at FROM lost_found l JOIN shelters s ON s.id = l.shelter_id WHERE ${POST_VISIBLE} ORDER BY l.active_at DESC LIMIT 600`,
     ).all<{ id: string; active_at: string }>();
+    // Verified and unclaimed shelters, each with its animals (feeds/shelters.ts).
+    const { results: shelters } = await c.env.DB.prepare("SELECT slug, updated_at FROM shelters WHERE kind = 'shelter' AND status IN ('verified', 'unclaimed') ORDER BY name LIMIT 1000").all<{ slug: string; updated_at: string }>();
     const url = (path: string, lastmod?: string, languages?: Record<string, string>) =>
       `<url><loc>${xml(origin + path)}</loc>${lastmod ? `<lastmod>${xml(lastmod)}</lastmod>` : ''}` +
       Object.entries(languages ?? {}).map(([lang, alt]) => `<xhtml:link rel="alternate" hreflang="${lang}" href="${xml(origin + alt)}"/>`).join('') +
@@ -74,6 +76,8 @@ export function sitemap(c: C) {
       ...open.map((k) => url(`/caso/${encodeURIComponent(k.id)}`, k.active_at)),
       url('/perdidos'),
       ...posts.map((l) => url(`/perdidos/${encodeURIComponent(l.id)}`, l.active_at)),
+      url('/refugios'),
+      ...shelters.map((s) => url(`/refugios/${encodeURIComponent(s.slug)}`, s.updated_at)),
       '</urlset>',
       '',
     ].join('\n');

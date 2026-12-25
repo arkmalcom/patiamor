@@ -6,6 +6,8 @@ import { donationFor, MAX_DONATION_ACCOUNTS } from './donations';
 import type { AppContext } from './env';
 import { placeById } from './places';
 import { drPhone } from './requests';
+import { tellAdmins } from './feeds/claims';
+import { feedOf } from './feeds/shelters';
 
 // The shelter portal (/refugio): register a shelter, follow its verification, keep its public profile
 // up to date. A shelter stays hidden from adopters until an admin verifies it (admin.ts). Members are
@@ -31,12 +33,15 @@ type ReviewRow = { id: string; shelter_id: string; status: string; message: stri
 export const reviewView = (r: ReviewRow) => ({ id: r.id, status: r.status, message: r.message, note: r.decision_note, createdAt: r.created_at, decidedAt: r.decided_at });
 const MAX_REFERENCES = 3;
 
-/** This user's role in the shelter, or null if they aren't a member. */
+/** This user's role in the shelter, or null if they aren't a member. Admins look after unclaimed shelters (feeds/)
+ *  as maintainers: they can tend its animals, never the owner-only settings. */
 export async function roleIn(c: C, shelterId: string): Promise<Role | null> {
   const user = c.get('user');
   if (!user) return null;
   const row = await c.env.DB.prepare('SELECT role FROM shelter_members WHERE shelter_id = ? AND user_id = ?').bind(shelterId, user.id).first<{ role: Role }>();
-  return row?.role ?? null;
+  if (row || !user.is_admin) return row?.role ?? null;
+  const unclaimed = await c.env.DB.prepare("SELECT 1 FROM shelters WHERE id = ? AND status = 'unclaimed'").bind(shelterId).first();
+  return unclaimed ? 'maintainer' : null;
 }
 
 const slugify = (name: string) =>
@@ -47,6 +52,16 @@ const slugify = (name: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 60) || 'refugio';
+
+/** A readable, unique slug for a new shelter: "patitas-de-gazcue", then "patitas-de-gazcue-2", and so on. */
+export async function uniqueSlug(db: D1Database, name: string) {
+  const base = slugify(name);
+  const { results: taken } = await db.prepare("SELECT slug FROM shelters WHERE slug = ? OR slug LIKE ? || '-%'").bind(base, base).all<{ slug: string }>();
+  const used = new Set(taken.map((t) => t.slug));
+  let slug = base;
+  for (let i = 2; used.has(slug); i++) slug = `${base}-${i}`;
+  return slug;
+}
 
 export const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
 const longText = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -297,9 +312,9 @@ portal.get('/shelters/:id', async (c) => {
   if (!role) return c.json({ error: 'not_found' }, 404);
   const db = c.env.DB;
   const s = await db
-    .prepare(`SELECT id, slug, name, description, place_id, phone, email, website, visit_hours, status, status_reason, verified_at, kind, donation_note FROM shelters WHERE id = ?`)
+    .prepare(`SELECT id, slug, name, description, place_id, phone, email, website, visit_hours, status, status_reason, verified_at, kind, donation_note, donations_held FROM shelters WHERE id = ?`)
     .bind(id)
-    .first<{ id: string; slug: string; name: string; description: string | null; place_id: string; phone: string | null; email: string | null; website: string | null; visit_hours: string | null; status: string; status_reason: string | null; verified_at: string | null; kind: string; donation_note: string | null }>();
+    .first<{ id: string; slug: string; name: string; description: string | null; place_id: string; phone: string | null; email: string | null; website: string | null; visit_hours: string | null; status: string; status_reason: string | null; verified_at: string | null; kind: string; donation_note: string | null; donations_held: number }>();
   if (!s) return c.json({ error: 'not_found' }, 404);
   const a =
     role === 'owner'
@@ -321,7 +336,11 @@ portal.get('/shelters/:id', async (c) => {
       verifiedAt: s.verified_at,
       kind: s.kind as 'shelter' | 'private',
       role,
-      donation: await donationFor(db, id, s.donation_note),
+      donation: await donationFor(db, id, s.donation_note, true),
+      // Claimed with a code: nobody else sees the accounts until an admin confirms them (feeds/admin.ts).
+      donationsHeld: !!s.donations_held,
+      // The Instagram account its animals are read from, if there is one (feeds/).
+      feed: await feedOf(db, id),
     },
     application: a
       ? {
@@ -339,13 +358,17 @@ portal.get('/shelters/:id', async (c) => {
 });
 
 // Owners set the bank accounts for donations, in any status: adopters only see them while the shelter is
-// verified (its pets are only public then). Never part of registration. Private listers can't ask for money,
-// so they have none. The form sends the whole list each time, and it replaces what was there.
+// verified (its pets are only public then) and, if it was claimed with a code, once an admin has confirmed them.
+// Never part of registration. Private listers can't ask for money, so they have none. The form sends the whole list
+// each time, and it replaces what was there.
 portal.put('/shelters/:id/donation', async (c) => {
   const id = c.req.param('id');
   if ((await roleIn(c, id)) !== 'owner') return c.json({ error: 'not_found' }, 404);
   const db = c.env.DB;
-  const current = await db.prepare('SELECT kind FROM shelters WHERE id = ?').bind(id).first<{ kind: string }>();
+  const current = await db
+    .prepare('SELECT name, kind, donations_held, (SELECT count(*) FROM shelter_donation_accounts a WHERE a.shelter_id = shelters.id) AS accounts FROM shelters WHERE id = ?')
+    .bind(id)
+    .first<{ name: string; kind: string; donations_held: number; accounts: number }>();
   if (!current) return c.json({ error: 'not_found' }, 404);
   if (current.kind === 'private') return c.json({ error: 'not_for_private' }, 409);
   const { donation: d, error, index } = readDonation(await c.req.json<Record<string, unknown>>().catch(() => ({})));
@@ -359,7 +382,12 @@ portal.put('/shelters/:id/donation', async (c) => {
     ),
     db.prepare('UPDATE shelters SET donation_note = ?, updated_at = ? WHERE id = ?').bind(d?.note ?? null, nowIso(), id),
   ]);
-  return c.json({ donation: await donationFor(db, id, d?.note ?? null) });
+  // The first accounts of a shelter claimed with a code: an admin has to confirm them before anyone sees them.
+  if (d && current.donations_held && !current.accounts) {
+    const user = c.get('user')!;
+    await tellAdmins(c.env, { who: user.name ?? user.email, shelter: current.name, how: 'accounts', origin: appOrigin(c) });
+  }
+  return c.json({ donation: await donationFor(db, id, d?.note ?? null, true) });
 });
 
 // Owners correct and resend a rejected application, or update a pending one. Once verified, the name and

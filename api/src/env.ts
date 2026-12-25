@@ -20,6 +20,14 @@ export type Env = {
   TURNSTILE_SECRET?: string;
   /** Sentry project DSN (a secret, so the public repo can't be used to flood the quota). Unset locally: no reporting. */
   SENTRY_DSN?: string;
+  /** Reads shelters' Instagram posts (feeds/read.ts), within Workers AI's free daily allowance. Absent in tests. */
+  AI?: Ai;
+  /** Resizes the photos of imported posts (feeds/). */
+  IMAGES?: ImagesBinding;
+  /** The project's Instagram professional account and its token (secrets), to read shelters' posts through the
+   *  Graph API. Unset: production reads nothing, and anywhere else a made-up feed stands in. */
+  INSTAGRAM_USER_ID?: string;
+  INSTAGRAM_TOKEN?: string;
 };
 
 export type AppUser = {

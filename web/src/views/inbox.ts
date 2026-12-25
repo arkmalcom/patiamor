@@ -4,6 +4,7 @@ import { frameFor, type PetSummary } from '../data';
 import { $$, html, icon, mount, type Raw } from '../dom';
 import { formatDate, failText, t, type Key } from '../i18n';
 import { photo } from '../ui/canvas';
+import { back } from '../ui/menu';
 import { openOutcome } from '../ui/outcome';
 import { toast } from '../ui/toast';
 import { state } from '../store';
@@ -69,12 +70,12 @@ export async function renderInbox(root: HTMLElement, shelterId: string, slug: st
       root,
       html`
         <section class="portal inbox" aria-labelledby="portal-title">
-          <a class="text-button portal__back" href="/refugio">${t('portal.back')}</a>
+          ${back('/refugio', t('portal.title'))}
           <div class="listings__head">
             <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('inbox.title')}</h1>
             <p class="portal__who">${shelterName}</p>
           </div>
-          <p class="portal__lede inbox__lede">${t('inbox.lede')}</p>
+          <p class="lede">${t('inbox.lede')}</p>
           <nav class="list-tabs" aria-label="${t('inbox.title')}">
             ${(['nuevas', 'curso', 'cerradas'] as Tab[]).map(
               (k) => html`<button class="list-tabs__tab" type="button" data-tab="${k}" aria-current="${k === current ? 'page' : 'false'}">${t(`inbox.tab.${k}`)}${counts[k] && k !== 'cerradas' ? html` <span class="list-tabs__count">${counts[k]}</span>` : ''}</button>`,

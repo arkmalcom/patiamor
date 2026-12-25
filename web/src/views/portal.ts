@@ -1,4 +1,4 @@
-import { BadgeCheck, CircleAlert, CirclePause, Clock, Eye, EyeOff, Flag, HandHeart, House, MapPin, MessageCircle, Phone, Plus, ShieldCheck, ShieldOff, UserCheck, Users, UsersRound } from 'lucide';
+import { AtSign, BadgeCheck, CircleAlert, CirclePause, Clock, Eye, EyeOff, Flag, HandHeart, House, Landmark, Mail, MapPin, MessageCircle, PawPrint, PencilLine, Phone, Plus, Search, ShieldCheck, ShieldOff, UserCheck, Users, UsersRound } from 'lucide';
 import { api, ApiError, type AdminAdopter, type AdminReviewPet, type AdminBulk, type AdminOwnerRequest, type AdminPaused, type AdminShelter, type BulkStatus, type PortalShelter, type ReferenceKind, type ShelterApplication, type ShelterForm, type ShelterStatus } from '../api';
 import { frameFor, type Donation, type DonationAccount, type PetSummary, type Place } from '../data';
 import { photo } from '../ui/canvas';
@@ -9,10 +9,12 @@ import { setUser, state } from '../store';
 import { openListerRequest } from '../ui/lister';
 import { openOwnerRequest } from '../ui/owner';
 import { renderAuth } from '../ui/auth';
+import { renderAdminFeeds } from './admin-instagram';
 import { renderAdminCases, renderCaseForm, renderCases } from './cases';
 import { renderInbox } from './inbox';
 import { renderLostForm, renderLostPosts } from './lost-posts';
 import { renderListingForm, renderListings } from './listings';
+import { back, menuRow } from '../ui/menu';
 import { closeSheet, openSheet } from '../ui/sheet';
 import { toast } from '../ui/toast';
 import { navigate } from '../nav';
@@ -32,6 +34,7 @@ export type PortalView =
   | { view: 'adminShelters'; status: ShelterStatus }
   | { view: 'adminBulk'; status: BulkStatus }
   | { view: 'adminOwners'; status: BulkStatus }
+  | { view: 'adminFeeds' }
   | { view: 'adminRegister'; owner: string | null; shelterName: string | null; phone: string | null }
   | { view: 'animales'; id: string; tab: string | null }
   | { view: 'animal'; id: string; petId: string | null; copyOf: string | null }
@@ -42,7 +45,7 @@ export type PortalView =
   | { view: 'avisos'; id: string }
   | { view: 'aviso'; id: string; postId: string | null };
 
-const STATUS_ICON: Record<ShelterStatus, typeof Clock> = { pending: Clock, verified: BadgeCheck, rejected: CircleAlert, suspended: ShieldOff };
+const STATUS_ICON: Record<ShelterStatus, typeof Clock> = { pending: Clock, verified: BadgeCheck, rejected: CircleAlert, suspended: ShieldOff, unclaimed: AtSign };
 
 const statusChip = (s: ShelterStatus) => html`<span class="status-chip status-chip--${s}">${icon(STATUS_ICON[s], 16)}${t(`portal.status.${s}`)}</span>`;
 
@@ -67,6 +70,7 @@ export function renderPortal(root: HTMLElement, route: PortalView) {
   if (route.view === 'adminAdopters') return void adminAdopters(root, route.email);
   if (route.view === 'adminShelters') return void adminQueue(root, route.status);
   if (route.view === 'adminBulk') return void adminBulkQueue(root, route.status);
+  if (route.view === 'adminFeeds') return void renderAdminFeeds(root);
   if (route.view === 'adminOwners') return void adminOwnersQueue(root, route.status);
   if (route.view === 'adminRegister') return state.user?.isAdmin ? form(root, null, { email: route.owner ?? '', name: route.shelterName ?? '', phone: route.phone ?? '' }) : void home(root);
   if (route.view === 'animales') return void renderListings(root, route.id, route.tab);
@@ -86,7 +90,7 @@ function signedOut(root: HTMLElement) {
     html`
       <section class="portal" aria-labelledby="portal-title">
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('portal.title')}</h1>
-        <p class="portal__lede">${t('portal.lede')}</p>
+        <p class="lede">${t('portal.lede')}</p>
         ${steps()}
         <div class="portal-card"><p>${t('portal.signIn')}</p><div class="portal-card__auth" data-auth></div></div>
       </section>`,
@@ -126,11 +130,11 @@ async function home(root: HTMLElement) {
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('portal.title')}</h1>
         <p class="portal__who">${t('portal.who', { who: state.user?.name ? `${state.user.name} · ${state.user.email}` : (state.user?.email ?? '') })}</p>
         ${state.user?.isAdmin
-          ? html`<a class="portal-admin-link" href="/refugio/admin">${icon(ShieldCheck, 20)}<span>${t('admin.title')}</span>${waiting ? html`<span class="list-tabs__count">${waiting}</span>` : ''}</a>`
+          ? html`<ul class="menu menu--card">${menuRow(ShieldCheck, t('admin.title'), { href: '/refugio/admin', waiting })}</ul>`
           : ''}
         ${shelters.length
           ? html`<ul class="portal-list">${shelters.map(shelterCard)}</ul>`
-          : html`<p class="portal__lede">${t('portal.lede')}</p>${steps()}`}
+          : html`<p class="lede">${t('portal.lede')}</p>${steps()}<p class="muted">${t('portal.findShelter')} <a href="/refugios">${t('shelters.inviteLink')}</a></p>`}
         ${state.user?.shelterOwner
           ? owned < 3
             ? html`<a class="button ${shelters.length ? 'button--outline' : 'button--primary'} portal__new" href="/refugio/registro">${icon(Plus, 20)}${t('portal.register')}</a>`
@@ -155,8 +159,11 @@ const MAX_ACCOUNTS = 4;
 async function openDonation(shelter: PortalShelter, opener: HTMLButtonElement) {
   opener.disabled = true;
   let d: Donation | null;
+  let held: boolean;
   try {
-    d = (await api.shelter(shelter.id)).shelter.donation ?? null;
+    const now = (await api.shelter(shelter.id)).shelter;
+    d = now.donation ?? null;
+    held = !!now.donationsHeld;
   } catch (err) {
     return toast(failText(err));
   } finally {
@@ -169,6 +176,7 @@ async function openDonation(shelter: PortalShelter, opener: HTMLButtonElement) {
     t('donation.portal.title', { name: shelter.name }),
     html`<form class="outcome__form" id="donation-form" novalidate>
       <p>${t('donation.portal.lede')}</p>
+      ${held ? html`<p class="portal-card__reason">${t('donation.portal.held')}</p>` : ''}
       <div class="donation-accounts" data-accounts></div>
       <button class="text-button" type="button" data-add-account>${icon(Plus, 18)}${t('donation.portal.add')}</button>
       <label class="field">
@@ -250,7 +258,7 @@ async function openDonation(shelter: PortalShelter, opener: HTMLButtonElement) {
     try {
       const saved = await api.saveDonation(shelter.id, { accounts: filled, note: remove ? '' : String(new FormData(formEl).get('note') ?? '').trim() });
       closeSheet();
-      toast(t(saved ? 'donation.portal.saved' : 'donation.portal.removed'));
+      toast(t(!saved ? 'donation.portal.removed' : held ? 'donation.portal.savedHeld' : 'donation.portal.saved'));
     } catch (err) {
       const code = err instanceof ApiError ? err.code : '';
       const index = err instanceof ApiError && typeof err.data.index === 'number' ? err.data.index : null;
@@ -395,29 +403,29 @@ function openPhone(shelter: PortalShelter, done: () => void) {
   });
 }
 
+/** What a shelter needs to know about where it stands, then everything it can open or do. */
 function shelterCard(s: PortalShelter): Raw {
-  const animals = `/refugio/${encodeURIComponent(s.id)}/animales`;
+  const at = `/refugio/${encodeURIComponent(s.id)}`;
   const mine = s.kind === 'private';
-  const next: Record<ShelterStatus, Raw> = {
-    pending: html`<p>${t('portal.pendingBody')}</p><a class="button button--outline button--small" href="${animals}">${t('listing.prepare')}</a>`,
-    verified: html`
-      <p>${t(mine ? 'lister.verifiedBody' : 'portal.verifiedBody')}</p>
-      <div class="portal-card__actions">
-        <a class="button button--primary button--small" href="/refugio/${encodeURIComponent(s.id)}/solicitudes">${t('inbox.open')}${s.newRequests ? html` <span class="portal-card__count">${s.newRequests}</span>` : ''}</a>
-        <a class="button button--outline button--small" href="${animals}">${t('listing.open')}</a>
-        ${mine ? '' : html`<a class="button button--outline button--small" href="/refugio/${encodeURIComponent(s.id)}/casos">${t('cases.open')}</a>`}
-        ${mine ? '' : html`<a class="button button--outline button--small" href="/refugio/${encodeURIComponent(s.id)}/perdidos">${t('lostp.open')}</a>`}
-      </div>`,
-    rejected: html`
-      <p class="portal-card__reason"><strong>${t('portal.reason')}:</strong> ${s.statusReason ?? ''}</p>
-      <div class="portal-card__actions">
-        ${s.role === 'owner' ? html`<a class="button button--outline button--small" href="/refugio/${s.id}/editar">${t('portal.fix')}</a>` : ''}
-        <a class="button button--ghost button--small" href="${animals}">${t('listing.prepare')}</a>
-      </div>`,
-    suspended: html`
-      <p class="portal-card__reason"><strong>${t('portal.reason')}:</strong> ${s.statusReason ?? ''}</p>
-      ${reviewState(s)}`,
+  const verified = s.status === 'verified';
+  const owner = !mine && s.role === 'owner';
+  const reason = html`<p class="portal-card__reason"><strong>${t('portal.reason')}:</strong> ${s.statusReason ?? ''}</p>`;
+  const note: Record<ShelterStatus, Raw> = {
+    pending: html`<p>${t('portal.pendingBody')}</p>`,
+    verified: mine ? html`<p>${t('lister.verifiedBody')}</p>` : owner && !s.publicPhone ? html`<p class="portal-card__reason">${t('phone.portal.missing')}</p>` : html``,
+    rejected: reason,
+    suspended: html`${reason}${reviewState(s)}`,
+    unclaimed: html``, // nobody here manages it yet, so it never shows in someone's portal
   };
+  const rows = [
+    verified && menuRow(Mail, t('inbox.open'), { href: `${at}/solicitudes`, waiting: s.newRequests }),
+    s.status === 'rejected' && s.role === 'owner' && menuRow(PencilLine, t('portal.fix'), { href: `${at}/editar` }),
+    menuRow(PawPrint, t(verified ? 'listing.open' : 'listing.prepare'), { href: `${at}/animales` }),
+    verified && !mine && menuRow(HandHeart, t('cases.open'), { href: `${at}/casos` }),
+    verified && !mine && menuRow(Search, t('lostp.open'), { href: `${at}/perdidos` }),
+    owner && menuRow(Phone, t('phone.portal.open'), { attrs: html`data-phone="${s.id}"` }),
+    owner && menuRow(Landmark, t('donation.portal.open'), { attrs: html`data-donation="${s.id}"` }),
+  ];
   return html`
     <li class="portal-card">
       <div class="portal-card__head">
@@ -425,16 +433,12 @@ function shelterCard(s: PortalShelter): Raw {
         <div>
           <h2 class="portal-card__name">${mine ? t('lister.myListings') : s.name}</h2>
           ${where(s.place)}
+          ${mine ? '' : html`<span class="portal-card__place">${icon(Users, 15)}${t(`portal.role.${s.role}`)}${s.submittedAt ? html` · ${t('portal.sentOn', { date: formatDate(s.submittedAt.slice(0, 10)) })}` : ''}</span>`}
         </div>
         ${statusChip(s.status)}
       </div>
-      ${next[s.status]}
-      ${!mine && s.role === 'owner' && s.status !== 'suspended'
-        ? html`${s.status === 'verified' && !s.publicPhone ? html`<p class="portal-card__reason">${t('phone.portal.missing')}</p>` : ''}
-            <button class="text-button portal-card__donation" type="button" data-phone="${s.id}">${icon(Phone, 18)}${t('phone.portal.open')}</button>
-            <button class="text-button portal-card__donation" type="button" data-donation="${s.id}">${icon(HandHeart, 18)}${t('donation.portal.open')}</button>`
-        : ''}
-      ${mine ? '' : html`<p class="portal-card__role">${icon(Users, 15)}${t(`portal.role.${s.role}`)}${s.submittedAt ? html` · ${t('portal.sentOn', { date: formatDate(s.submittedAt.slice(0, 10)) })}` : ''}</p>`}
+      ${note[s.status]}
+      ${s.status === 'suspended' ? '' : html`<ul class="menu">${rows}</ul>`}
     </li>`;
 }
 
@@ -468,9 +472,9 @@ function form(root: HTMLElement, existing: { shelter: PortalShelter; application
     root,
     html`
       <section class="portal" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="${behalf ? '/refugio/admin/duenos' : '/refugio'}">${t('portal.back')}</a>
+        ${behalf ? back('/refugio/admin/duenos', t('owners.admin.title')) : back('/refugio', t('portal.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${behalf ? t('owners.register.title') : existing ? t('portal.fixTitle', { name: s!.name }) : t('portal.registerTitle')}</h1>
-        ${behalf ? html`<p class="portal__lede">${t('owners.register.lede')}</p>` : ''}
+        ${behalf ? html`<p class="lede">${t('owners.register.lede')}</p>` : ''}
         ${s?.statusReason ? html`<p class="withdraw-warning"><strong>${t('portal.reason')}:</strong> ${s.statusReason}</p>` : ''}
         <form class="portal-form" id="shelter-form" novalidate>
           ${behalf
@@ -661,27 +665,28 @@ function form(root: HTMLElement, existing: { shelter: PortalShelter; application
 
 // ---------- The admin console ----------
 
-type AdminCounts = { shelters: number; owners: number; bulk: number; paused: number; reports: number };
+export type AdminCounts = { shelters: number; owners: number; bulk: number; paused: number; reports: number; feeds: number };
 type Queue = keyof AdminCounts;
-const QUEUES: Queue[] = ['owners', 'shelters', 'reports', 'bulk', 'paused'];
+const QUEUES: Queue[] = ['owners', 'shelters', 'feeds', 'reports', 'bulk', 'paused'];
 const ADMIN_PATH: Record<Queue, string> = {
   owners: '/refugio/admin/duenos',
   shelters: '/refugio/admin/refugios',
   reports: '/refugio/admin/reportes',
   bulk: '/refugio/admin/grandes',
   paused: '/refugio/admin/pausa',
+  feeds: '/refugio/admin/instagram',
 };
-const ADMIN_ICON = { owners: UserCheck, shelters: House, reports: Flag, bulk: UsersRound, paused: CirclePause } as const;
+const ADMIN_ICON = { owners: UserCheck, shelters: House, reports: Flag, bulk: UsersRound, paused: CirclePause, feeds: AtSign } as const;
 
 /** The same tabs on every queue, each with how many are waiting, to move between them in one tap. */
-const adminNav = (current: Queue, counts: AdminCounts): Raw => html`
-  <nav class="list-tabs admin-nav" aria-label="${t('admin.title')}">
+export const adminNav = (current: Queue, counts: AdminCounts): Raw => html`
+  <nav class="list-tabs" aria-label="${t('admin.title')}">
     ${QUEUES.map(
       (k) => html`<a class="list-tabs__tab" href="${ADMIN_PATH[k]}" aria-current="${k === current ? 'page' : 'false'}">${t(`admin.nav.${k}`)}${counts[k] ? html` <span class="list-tabs__count">${counts[k]}</span>` : ''}</a>`,
     )}
   </nav>`;
 
-/** The front page: what is waiting for an answer, one card per queue, and the admin's tools. */
+/** The front page: what is waiting for an answer, a line per queue, and the admin's tools. */
 async function adminHub(root: HTMLElement) {
   if (!state.user?.isAdmin) return mount(root, html`<section class="portal"><p class="loading-note">${t('portal.notFound')}</p></section>`);
   mount(root, html`<p class="loading-note" role="status">${t('portal.loading')}</p>`);
@@ -691,35 +696,21 @@ async function adminHub(root: HTMLElement) {
   } catch {
     return mount(root, html`<p class="loading-note" role="alert">${t('auth.err.network')}</p>`);
   }
-  const card = (k: Queue) => html`
-    <li>
-      <a class="admin-card" href="${ADMIN_PATH[k]}">
-        <span class="shelter__mark" aria-hidden="true">${icon(ADMIN_ICON[k], 22)}</span>
-        <span class="admin-card__text">
-          <strong class="admin-card__title">${t(`admin.card.${k}.title`)}</strong>
-          <span class="muted">${t(`admin.card.${k}`)}</span>
-        </span>
-        <span class="admin-card__count ${counts[k] ? 'admin-card__count--waiting' : ''}">${counts[k] ? t('admin.count.some', { n: counts[k] }) : t('admin.count.none')}</span>
-      </a>
-    </li>`;
   mount(
     root,
     html`
       <section class="portal portal--admin" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="/refugio">${t('portal.back')}</a>
+        ${back('/refugio', t('portal.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('admin.title')}</h1>
-        <p class="portal__lede">${t('admin.lede')}</p>
-        <ul class="admin-cards">${QUEUES.map(card)}</ul>
+        <p class="lede">${t('admin.lede')}</p>
+        <ul class="menu menu--card">${QUEUES.map((k) => menuRow(ADMIN_ICON[k], t(`admin.card.${k}.title`), { href: ADMIN_PATH[k], note: t(`admin.card.${k}`), waiting: counts[k] }))}</ul>
         <h2 class="section-title">${t('admin.tools')}</h2>
-        <div class="admin-tools">
-          <a class="button button--outline button--small" href="/refugio/admin/registrar">${icon(Plus, 16)}${t('owners.admin.registerLink')}</a>
-          <a class="button button--outline button--small" href="/refugio/admin/adoptantes">${icon(BadgeCheck, 16)}${t('admin.adoptersLink')}</a>
-          <a class="button button--outline button--small" href="/refugio/admin/casos">${icon(HandHeart, 16)}${t('cases.admin.link')}</a>
-          <div class="portal-digest">
-            <button class="button button--outline button--small" type="button" data-digest>${t('portal.admin.digest')}</button>
-            <p class="muted">${t('portal.admin.digestNote')}</p>
-          </div>
-        </div>
+        <ul class="menu menu--card">
+          ${menuRow(Plus, t('owners.admin.registerLink'), { href: '/refugio/admin/registrar' })}
+          ${menuRow(BadgeCheck, t('admin.adoptersLink'), { href: '/refugio/admin/adoptantes' })}
+          ${menuRow(HandHeart, t('cases.admin.link'), { href: '/refugio/admin/casos' })}
+          ${menuRow(Mail, t('portal.admin.digest'), { attrs: html`data-digest`, note: t('portal.admin.digestNote') })}
+        </ul>
       </section>`,
   );
   root.querySelector<HTMLButtonElement>('[data-digest]')?.addEventListener('click', async (e) => {
@@ -737,7 +728,7 @@ async function adminHub(root: HTMLElement) {
 
 // ---------- Verification queue (admins) ----------
 
-const QUEUE: ShelterStatus[] = ['pending', 'verified', 'rejected', 'suspended'];
+const QUEUE = ['pending', 'verified', 'rejected', 'suspended'] as const;
 
 async function adminQueue(root: HTMLElement, status: ShelterStatus) {
   if (!state.user?.isAdmin) return mount(root, html`<section class="portal"><p class="loading-note">${t('portal.notFound')}</p></section>`);
@@ -754,7 +745,7 @@ async function adminQueue(root: HTMLElement, status: ShelterStatus) {
     root,
     html`
       <section class="portal portal--admin" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="/refugio/admin">${t('admin.title')}</a>
+        ${back('/refugio/admin', t('admin.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('portal.admin.title')}</h1>
         ${adminNav('shelters', counts)}
         <nav class="list-tabs list-tabs--sub" aria-label="${t('portal.admin.title')}">
@@ -823,10 +814,10 @@ async function adminReportsQueue(root: HTMLElement) {
     root,
     html`
       <section class="portal portal--admin" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="/refugio/admin">${t('admin.title')}</a>
+        ${back('/refugio/admin', t('admin.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('reports.admin.title')}</h1>
         ${adminNav('reports', counts)}
-        <p class="portal__lede">${t('reports.admin.lede')}</p>
+        <p class="lede">${t('reports.admin.lede')}</p>
         ${pets.length ? html`<ul class="portal-list">${pets.map(reviewCard)}</ul>` : html`<p class="passed__empty">${t('reports.admin.empty')}</p>`}
       </section>`,
   );
@@ -909,9 +900,9 @@ function rulesPage(root: HTMLElement, next: string | null) {
     root,
     html`
       <section class="portal rules" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="/refugio">${t('portal.back')}</a>
+        ${back('/refugio', t('portal.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('rules.title')}</h1>
-        <p class="portal__lede">${t('rules.lede')}</p>
+        <p class="lede">${t('rules.lede')}</p>
         <ol class="rules__list">${RULES.map((k) => html`<li><strong>${t(`${k}.title`)}</strong> ${t(k, { cap: pesos(2000) })}</li>`)}</ol>
         <p class="portal-card__reason">${t('rules.enforced')}</p>
         <button class="button button--primary" type="button" data-accept>${t('rules.accept')}</button>
@@ -947,10 +938,10 @@ async function adminPausedQueue(root: HTMLElement) {
     root,
     html`
       <section class="portal portal--admin" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="/refugio/admin">${t('admin.title')}</a>
+        ${back('/refugio/admin', t('admin.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('paused.title')}</h1>
         ${adminNav('paused', counts)}
-        <p class="portal__lede">${t('paused.lede')}</p>
+        <p class="lede">${t('paused.lede')}</p>
         ${list.length ? html`<ul class="portal-list">${list.map(pausedCard)}</ul>` : html`<p class="passed__empty">${t('paused.empty')}</p>`}
       </section>`,
   );
@@ -1025,9 +1016,9 @@ async function adminAdopters(root: HTMLElement, email: string | null) {
     root,
     html`
       <section class="portal portal--admin" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="/refugio/admin">${t('admin.title')}</a>
+        ${back('/refugio/admin', t('admin.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('verified.title')}</h1>
-        <p class="portal__lede">${t('verified.lede')}</p>
+        <p class="lede">${t('verified.lede')}</p>
         <form class="adopter-find" data-find role="search">
           <label class="field">
             <span class="field__label">${t('verified.findLabel')}</span>
@@ -1126,10 +1117,10 @@ async function adminOwnersQueue(root: HTMLElement, status: BulkStatus) {
     root,
     html`
       <section class="portal portal--admin" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="/refugio/admin">${t('admin.title')}</a>
+        ${back('/refugio/admin', t('admin.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('owners.admin.title')}</h1>
         ${adminNav('owners', counts)}
-        <p class="portal__lede">${t('owners.admin.lede')}</p>
+        <p class="lede">${t('owners.admin.lede')}</p>
         <a class="button button--outline button--small portal__new" href="/refugio/admin/registrar">${icon(Plus, 16)}${t('owners.admin.registerLink')}</a>
         <nav class="list-tabs list-tabs--sub" aria-label="${t('owners.admin.title')}">
           ${BULK_QUEUE.map((s) => html`<a class="list-tabs__tab" href="/refugio/admin/duenos?estado=${s}" aria-current="${s === status ? 'page' : 'false'}">${t(`bulk.admin.tab.${s}`)}</a>`)}
@@ -1222,10 +1213,10 @@ async function adminBulkQueue(root: HTMLElement, status: BulkStatus) {
     root,
     html`
       <section class="portal portal--admin" aria-labelledby="portal-title">
-        <a class="text-button portal__back" href="/refugio/admin">${t('admin.title')}</a>
+        ${back('/refugio/admin', t('admin.title'))}
         <h1 class="page-title" id="portal-title" tabindex="-1" data-focus>${t('bulk.admin.title')}</h1>
         ${adminNav('bulk', counts)}
-        <p class="portal__lede">${t('bulk.admin.lede')}</p>
+        <p class="lede">${t('bulk.admin.lede')}</p>
         <nav class="list-tabs list-tabs--sub" aria-label="${t('bulk.admin.title')}">
           ${BULK_QUEUE.map((s) => html`<a class="list-tabs__tab" href="/refugio/admin/grandes?estado=${s}" aria-current="${s === status ? 'page' : 'false'}">${t(`bulk.admin.tab.${s}`)}</a>`)}
         </nav>
@@ -1255,11 +1246,8 @@ async function adminBulkQueue(root: HTMLElement, status: BulkStatus) {
   );
 }
 
-/** An email with a place to wrap after the @, so a long address doesn't break mid-word. */
-const emailParts = (email: string): Raw => {
-  const at = email.indexOf('@');
-  return at < 0 ? html`${email}` : html`${email.slice(0, at)}@<wbr />${email.slice(at + 1)}`;
-};
+/** Emails with a place to wrap after each @, so a long address doesn't break mid-word. */
+export const emailParts = (emails: string): Raw => html`${emails.split('@').map((part, i) => (i ? html`@<wbr />${part}` : part))}`;
 
 function bulkCard(r: AdminBulk): Raw {
   const row = (label: Key, value: Raw | string | null | undefined) => (value ? html`<div><dt>${t(label)}</dt><dd>${value}</dd></div>` : '');
@@ -1321,7 +1309,7 @@ function adminCard(s: AdminShelter): Raw {
         : ''}
       ${s.description ? html`<p>${s.description}</p>` : ''}
       <dl class="portal-facts">
-        ${row('portal.admin.owners', s.owners)}
+        ${row('portal.admin.owners', s.owners && emailParts(s.owners))}
         ${a
           ? html`
               ${row('portal.form.contactName', a.contactName)}
@@ -1336,7 +1324,7 @@ function adminCard(s: AdminShelter): Raw {
             : html`<div><dt>${t('portal.admin.noApplication')}</dt><dd>—</dd></div>`}
         ${row('portal.form.visitHours', s.visitHours)}
         ${s.kind === 'private' ? '' : row('portal.form.publicPhone', s.publicPhone ? showPhone(s.publicPhone) : null)}
-        ${row('portal.form.email', s.email)}
+        ${row('portal.form.email', s.email && emailParts(s.email))}
         ${row('portal.form.website', s.website)}
       </dl>
       ${a?.history ? html`<div class="portal-history"><h3 class="form-subsection__title">${t('portal.form.history')}</h3><p>${a.history}</p></div>` : ''}

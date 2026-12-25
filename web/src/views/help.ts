@@ -8,7 +8,7 @@ import { photo } from '../ui/canvas';
 import { rescueTabs } from '../ui/rescue-tabs';
 import { shareCase } from '../ui/share';
 import { toast } from '../ui/toast';
-import { bindCopyAccounts, donation } from './profile';
+import { accounts, bindCopyAccounts } from './profile';
 
 // Help cases (owner decision, 2026-10-28): animals verified shelters need help with (surgery, treatment,
 // exams), apart from adoption. The list at /ayudar and each case at /caso/<id>. People give straight to the
@@ -66,7 +66,7 @@ export function renderHelp(root: HTMLElement) {
       <section class="help" aria-labelledby="help-title">
         ${rescueTabs('help')}
         <h1 class="page-title" id="help-title" tabindex="-1" data-focus>${t('help.title')}</h1>
-        <p class="help__lede">${t('help.lede')}</p>
+        <p class="lede">${t('help.lede')}</p>
         ${body}
         ${DEMO ? html`<p class="sample-note">${t('app.sampleNote')}</p>` : ''}
       </section>`,
@@ -112,7 +112,7 @@ function page(k: HelpCaseDetail): Raw {
           : ''}
         <section class="profile__section case__how" id="como-ayudar" tabindex="-1">
           <h2 class="section-title">${t('help.how')}</h2>
-          ${k.shelter.donation ? donation(k.shelter.name, k.shelter.donation, true) : ''}
+          ${k.shelter.donation ? accounts(k.shelter.name, k.shelter.donation) : ''}
           <p class="case__concept">${t('help.concept', { name: k.name })}</p>
         </section>
         ${k.pet
@@ -139,7 +139,7 @@ function gonePage(k: GoneCase): Raw {
   return html`
     <section class="profile-missing profile-gone">
       <span class="mini-frame profile-gone__frame" data-frame="${frameFor(k.id)}">${photo({ id: k.id, photo: k.photo } as PetSummary, 'eager')}</span>
-      <h1 class="page-title" tabindex="-1" data-focus>${t(`help.gone.${k.status}`, { name: k.name })}</h1>
+      <h1 class="page-title page-title--long" tabindex="-1" data-focus>${t(`help.gone.${k.status}`, { name: k.name })}</h1>
       ${k.outcome
         ? html`<p class="muted">${t('help.gone.from', { shelter: k.shelter.name })}</p><blockquote class="case__outcome">${k.outcome}</blockquote>`
         : html`<p class="muted">${t('help.gone.pausedBody', { shelter: k.shelter.name })}</p>`}
@@ -173,7 +173,7 @@ export function renderCase(root: HTMLElement, id: string, deps: { back: () => vo
     mount(
       root,
       missing.has(id)
-        ? html`<section class="profile-missing"><h1 class="page-title" tabindex="-1" data-focus>${t('help.unavailable')}</h1>
+        ? html`<section class="profile-missing"><h1 class="page-title page-title--long" tabindex="-1" data-focus>${t('help.unavailable')}</h1>
             <p class="muted">${t('help.unavailableBody')}</p>
             <a class="button button--outline" href="/ayudar">${icon(HandHeart, 18)}${t('help.gone.more')}</a></section>`
         : html`<p class="loading-note" role="status">${t('help.loading')}</p>`,

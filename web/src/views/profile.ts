@@ -1,16 +1,18 @@
-import { ArrowLeft, Check, CircleHelp, Clock, Copy, HandHeart, Heart, HeartHandshake, House, HouseHeart, Mail, Send, Share2, User, X } from 'lucide';
+import { ArrowLeft, AtSign, Check, CircleHelp, Clock, Copy, HandHeart, Heart, HeartHandshake, House, HouseHeart, Mail, Send, Share2, User, X } from 'lucide';
 import { api, ApiError, type GonePet } from '../api';
-import { companionKey, CONTACT_EMAIL, DEMO, frameFor, type Companion, type Donation, type PetDetail, type PetSummary } from '../data';
+import { companionKey, CONTACT_EMAIL, DEMO, frameFor, isExternal, type Companion, type Donation, type PetDetail, type PetSummary } from '../data';
 import { $, $$, html, icon, mount, type Raw } from '../dom';
-import { formatDate, t, away } from '../i18n';
+import { ago, formatDate, t, away } from '../i18n';
 import { setPage, titled } from '../seo';
 import { activeRequestFor, cachePets, petCache, placePet, state, takeChanged, update } from '../store';
 import { alertButton, beforeYouStart, bindAlerts, canFoster, listerName, lo, startRequest } from '../ui/request';
 import { age, canvas, companionLabel, photo } from '../ui/canvas';
 import { bindGallery } from '../ui/gallery';
 import { openReport, reportButton } from '../ui/report';
+import { safeUrl, validHandle } from '../ui/external';
 import { sharePet } from '../ui/share';
 import { toast } from '../ui/toast';
+import { emptyFrame } from './deck';
 
 interface ProfileDeps {
   back: () => void;
@@ -67,41 +69,49 @@ function lister(pet: PetDetail, km: number): Raw {
     <div class="shelter__card">
       <span class="shelter__mark" aria-hidden="true">${icon(House, 22)}</span>
       <div>
-        <p class="shelter__name">${s.name}</p>
-        <p class="muted">${s.place ?? pet.place.name}, ${s.municipality ?? pet.place.municipality} · ${away(km)}</p>
+        <p class="shelter__name"><a class="shelter__link" href="/refugios/${encodeURIComponent(s.slug)}">${s.name}</a> ${s.claimed ? '' : html`<span class="status-chip status-chip--unclaimed">${icon(AtSign, 16)}${t('shelters.unclaimed')}</span>`}</p>
+        <p class="muted">${[...new Set([s.place ?? pet.place.name, s.municipality ?? pet.place.municipality])].join(', ')}${(s.place ?? pet.place.name) === pet.place.name ? ` · ${away(km)}` : '' /* the distance is the animal's, which may be elsewhere */}</p>
+        ${s.claimed ? '' : html`<p class="shelter__meta">${t('profile.lister.unclaimedNote', { shelter: s.name })}</p>`}
+        ${validHandle(s.instagram) ? html`<p class="shelter__meta"><a href="https://instagram.com/${s.instagram}" target="_blank" rel="noopener noreferrer">${t('profile.lister.instagram', { handle: s.instagram })}</a></p>` : ''}
         ${s.visitHours ? html`<p class="shelter__meta"><strong>${t('profile.visits')}:</strong> ${s.visitHours}</p>` : ''}
         ${pet.inCareSince ? html`<p class="shelter__meta">${t('profile.inShelter', { date: formatDate(pet.inCareSince, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>` : ''}
+        <p class="shelter__meta"><a href="/refugios/${encodeURIComponent(s.slug)}">${t('profile.lister.page', { shelter: s.name })}</a></p>
       </div>
     </div>
     ${s.donation ? donation(s.name, s.donation) : ''}`;
 }
 
-/** How to give to the shelter: folded away, so the profile stays about the animal (a help case opens it). The
- *  money goes straight to them. */
-export function donation(shelter: string, d: Donation, open = false): Raw {
+/** How to give to the shelter, folded away so the page stays about the animal. The money goes straight to them. */
+export const donation = (shelter: string, d: Donation): Raw => html`
+  <details class="more donation">
+    <summary>${icon(HandHeart, 20)}<span>${t('donation.title', { shelter })}</span></summary>
+    ${accounts(shelter, d)}
+  </details>`;
+
+/** The shelter's accounts (a help case, which is about giving, shows them unfolded). */
+export const accounts = (shelter: string, d: Donation): Raw => html`<p class="donation__lede">${t('donation.lede', { shelter })}</p>${accountList(d)}`;
+
+/** Each account, with a button to copy its number (`bindCopyAccounts`), and the shelter's note. */
+export function accountList(d: Donation): Raw {
   const row = (label: string, value: Raw | string) => html`<div><dt>${label}</dt><dd>${value}</dd></div>`;
   return html`
-    <details class="more donation" ${open ? 'open' : ''}>
-      <summary>${icon(HandHeart, 20)}<span>${t('donation.title', { shelter })}</span></summary>
-      <p class="donation__lede">${t('donation.lede', { shelter })}</p>
-      <ul class="donation__accounts">
-        ${d.accounts.map(
-          (a) => html`<li class="donation__item">
-            <p class="donation__bank">${a.bank} <span class="muted">· ${t(`donation.typeOf.${a.accountType}`)}</span></p>
-            <dl class="donation__list">
-              ${row(
-                t('donation.account'),
-                html`<span class="donation__account">${a.account}</span>
-                  <button class="text-button donation__copy" type="button" data-copy-account="${a.account}" aria-label="${t('donation.copyLabel', { bank: a.bank })}">${icon(Copy, 16)}${t('donation.copy')}</button>`,
-              )}
-              ${row(t('donation.holder'), a.holder)}
-              ${a.holderId ? row(t('donation.holderId'), a.holderId) : ''}
-            </dl>
-          </li>`,
-        )}
-      </ul>
-      ${d.note ? html`<p class="donation__note">${d.note}</p>` : ''}
-    </details>`;
+    <ul class="donation__accounts">
+      ${d.accounts.map(
+        (a) => html`<li class="donation__item">
+          <p class="donation__bank">${a.bank} <span class="muted">· ${t(`donation.typeOf.${a.accountType}`)}</span></p>
+          <dl class="donation__list">
+            ${row(
+              t('donation.account'),
+              html`<span class="donation__account">${a.account}</span>
+                <button class="text-button donation__copy" type="button" data-copy-account="${a.account}" aria-label="${t('donation.copyLabel', { bank: a.bank })}">${icon(Copy, 16)}${t('donation.copy')}</button>`,
+            )}
+            ${row(t('donation.holder'), a.holder)}
+            ${a.holderId ? row(t('donation.holderId'), a.holderId) : ''}
+          </dl>
+        </li>`,
+      )}
+    </ul>
+    ${d.note ? html`<p class="donation__note">${d.note}</p>` : ''}`;
 }
 
 function siblings(pet: PetDetail): Raw {
@@ -114,7 +124,7 @@ function siblings(pet: PetDetail): Raw {
           (s) => html`<li>
             <button class="sibling" type="button" data-sibling="${s.id}">
               <span class="mini-frame mini-frame--sm" data-frame="${frameFor(s.id)}">${photo(s, 'lazy', true)}</span>
-              <span><strong>${s.name}</strong><span class="muted">${t(`sex.${s.sex}`)} · ${age(s)}</span></span>
+              <span><strong>${s.name}</strong><span class="muted">${[s.sex && t(`sex.${s.sex}`), age(s)].filter(Boolean).join(' · ')}</span></span>
             </button>
           </li>`,
         )}
@@ -123,30 +133,41 @@ function siblings(pet: PetDetail): Raw {
 }
 
 function body(pet: PetDetail, km: number): Raw {
-  const companions: Companion[] = ['ninos', 'perros', 'gatos'];
-  const health = [
-    ['vacunas', pet.health.vaccinated],
-    ['esterilizacion', pet.health.sterilized],
-    ['desparasitacion', pet.health.dewormed],
-  ] as const;
+  // An animal read from a post lists only what's known; a hand-listed one keeps its "Por confirmar" rows.
+  const partial = !!pet.source || Object.values(pet.health).includes(null);
+  const companions = (['ninos', 'perros', 'gatos'] as Companion[]).filter((c) => !partial || pet.goodWith[companionKey[c]] !== null);
+  const health = (
+    [
+      ['vacunas', pet.health.vaccinated],
+      ['esterilizacion', pet.health.sterilized],
+      ['desparasitacion', pet.health.dewormed],
+    ] as const
+  ).filter(([, v]) => !partial || v !== null);
   return html`
+    ${source(pet)}
     ${pet.fostered ? html`<p class="help-banner">${icon(HouseHeart, 20)}<span>${t('profile.fostered', { lo: lo(pet) })}</span></p>` : ''}
-    ${pet.story ? html`<section class="profile__section"><h2 class="section-title">${t('profile.story')}</h2><p class="profile__story">${pet.story}</p></section>` : ''}
+    ${pet.story ? html`<section class="profile__section"><h2 class="section-title">${pet.source ? t('profile.storyShelter', { shelter: listerName(pet) }) : t('profile.story')}</h2><p class="profile__story">${pet.story}</p></section>` : ''}
     ${pet.helpCase
       ? html`<p class="help-banner">${icon(HandHeart, 20)}<span>${t('help.profileBanner', { name: pet.name })} <a href="/caso/${encodeURIComponent(pet.helpCase.id)}">${t('help.profileLink')}</a></span></p>`
       : ''}
     ${pet.needs.length ? html`<section class="profile__section"><h2 class="section-title">${t('profile.needs')}</h2><ul class="needs">${pet.needs.map((n) => html`<li>${n}</li>`)}</ul></section>` : ''}
     ${siblings(pet)}
-    <div class="profile__pair">
-      <section class="profile__section">
-        <h2 class="section-title">${t('profile.goodWith')}</h2>
-        <dl class="status-list">${companions.map((c) => html`<div><dt>${companionLabel(c, pet)}</dt><dd>${status(pet.goodWith[companionKey[c]])}</dd></div>`)}</dl>
-      </section>
-      <section class="profile__section">
-        <h2 class="section-title">${t('profile.health')}</h2>
-        <dl class="status-list">${health.map(([k, v]) => html`<div><dt>${t(`health.${k}`)}</dt><dd>${status(v, t('health.done'), t('health.pending'))}</dd></div>`)}</dl>
-      </section>
-    </div>
+    ${companions.length || health.length
+      ? html`<div class="profile__pair">
+          ${companions.length
+            ? html`<section class="profile__section">
+                <h2 class="section-title">${t('profile.goodWith')}</h2>
+                <dl class="status-list">${companions.map((c) => html`<div><dt>${companionLabel(c, pet)}</dt><dd>${status(pet.goodWith[companionKey[c]])}</dd></div>`)}</dl>
+              </section>`
+            : ''}
+          ${health.length
+            ? html`<section class="profile__section">
+                <h2 class="section-title">${t('profile.health')}</h2>
+                <dl class="status-list">${health.map(([k, v]) => html`<div><dt>${t(`health.${k}`)}</dt><dd>${status(v, t('health.done'), t('health.pending'))}</dd></div>`)}</dl>
+              </section>`
+            : ''}
+        </div>`
+      : html`<p class="profile__ask">${t('profile.askShelter', { shelter: listerName(pet) })}</p>`}
     ${pet.adoptionFeeDop !== null
       ? html`<section class="profile__section fee">
           <h2 class="section-title">${t('profile.fee')}</h2>
@@ -161,11 +182,27 @@ function body(pet: PetDetail, km: number): Raw {
     ${canStart(pet) ? ready(pet) : ''}`;
 }
 
+/** Who published an imported animal, when, and where to see the post. */
+function source(pet: PetDetail): Raw {
+  if (!pet.source) return html``;
+  const who = pet.lister.type === 'shelter' && validHandle(pet.lister.instagram) ? `@${pet.lister.instagram}` : listerName(pet);
+  return html`<p class="source-line">${icon(AtSign, 16)}<span>${t('profile.source', { who, when: ago(pet.source.postedAt) })} · <a href="${safeUrl(pet.source.url)}" target="_blank" rel="noopener noreferrer">${t('profile.sourceLink')}</a></span></p>`;
+}
+
 /** Whether this pet can take a new request from this person right now. */
 const canStart = (pet: PetSummary) => pet.status === 'available' && pet.requests !== 'paused' && !activeRequestFor(pet.id);
 
 /** The end of the profile: what to know before starting. "Quiero adoptar", always in view in the bar, starts the process. */
 function ready(pet: PetDetail): Raw {
+  // Its shelter answers on Instagram: nothing to sign in to, and no slot taken.
+  if (isExternal(pet)) {
+    return html`
+      <section class="profile__section ready" id="ready" tabindex="-1" aria-labelledby="ready-title">
+        <h2 class="section-title" id="ready-title">${t('external.ready.title', { name: pet.name })}</h2>
+        <p>${t('external.ready.body', { shelter: listerName(pet) })}</p>
+        ${beforeYouStart(pet)}
+      </section>`;
+  }
   return html`
     <section class="profile__section ready" id="ready" tabindex="-1" aria-labelledby="ready-title">
       <h2 class="section-title" id="ready-title">${t('profile.ready.title')}</h2>
@@ -195,7 +232,7 @@ function renderGone(root: HTMLElement, pet: GonePet | PetSummary) {
     root,
     html`<section class="profile-missing profile-gone">
       <span class="mini-frame profile-gone__frame" data-frame="${frameFor(pet.id)}">${photo({ id: pet.id, photo: pet.photo } as PetSummary, 'eager')}</span>
-      <h1 class="page-title" tabindex="-1" data-focus>${t(adopted ? 'profile.gone.adopted' : 'profile.gone.withdrawn', { name: pet.name })}</h1>
+      <h1 class="page-title page-title--long" tabindex="-1" data-focus>${t(adopted ? 'profile.gone.adopted' : 'profile.gone.withdrawn', { name: pet.name })}</h1>
       <p class="muted">${t(adopted ? 'profile.gone.adoptedBody' : 'profile.gone.withdrawnBody')}</p>
       <a class="button button--primary" href="/">${icon(adopted ? House : Heart, 18)}${t('profile.gone.explore')}</a>
     </section>`,
@@ -213,10 +250,10 @@ export function renderProfile(root: HTMLElement, id: string, deps: ProfileDeps) 
     mount(
       root,
       missing.has(id)
-        ? html`<section class="profile-missing"><h1 class="page-title" tabindex="-1" data-focus>${t('profile.unavailable')}</h1>
+        ? html`<section class="profile-missing"><h1 class="page-title page-title--long" tabindex="-1" data-focus>${t('profile.unavailable')}</h1>
             <p class="muted">${t('profile.unavailableBody')}</p>
             <button class="button button--outline" type="button" data-back>${icon(ArrowLeft, 18)}${t('profile.back')}</button></section>`
-        : html`<p class="loading-note" role="status">${t('profile.loading')}</p>`,
+        : html`<div class="profile-loading">${emptyFrame(true)}<p class="loading-note" role="status">${t('profile.loading')}</p></div>`,
     );
     root.querySelector('[data-back]')?.addEventListener('click', deps.back);
     return;

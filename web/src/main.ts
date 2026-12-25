@@ -20,10 +20,13 @@ import { renderAccount } from './views/account';
 import { renderLegal, type LegalDoc } from './views/legal';
 import { legalLinks } from './ui/legal-links';
 import { helpInvite } from './ui/help-invite';
+import { sheltersInvite } from './ui/shelters-invite';
 import { renderDeck } from './views/deck';
 import { bindSlots, renderList, slots } from './views/list';
 import { renderPortal, type PortalView } from './views/portal';
 import { renderProfile } from './views/profile';
+import { renderShelter } from './views/shelter';
+import { renderShelters } from './views/shelters';
 import { renderSearch } from './views/search';
 import { renderCase, renderHelp } from './views/help';
 import { renderLost, renderPost } from './views/lost';
@@ -32,18 +35,21 @@ import { DEMO } from './data';
 
 upgradeHashLink();
 
-// The logo: a paw whose main pad is a heart. The same drawing as public/favicon.svg, without its tile.
-const PAW = raw(`<svg class="wordmark__paw" viewBox="84 80 344 362" aria-hidden="true" focusable="false">
-  <path d="M256 438C234 422 150 370 142 308C136 262 168 232 204 232C228 232 246 246 256 264C266 246 284 232 308 232C344 232 376 262 370 308C362 370 278 422 256 438Z"/>
-  <ellipse cx="128" cy="208" rx="34" ry="44" transform="rotate(-30 128 208)"/>
-  <ellipse cx="204" cy="132" rx="36" ry="47" transform="rotate(-10 204 132)"/>
-  <ellipse cx="308" cy="132" rx="36" ry="47" transform="rotate(10 308 132)"/>
-  <ellipse cx="384" cy="208" rx="34" ry="44" transform="rotate(30 384 208)"/>
+// The logo: a mongrel with a cayena behind its ear. The same drawing as public/favicon.svg, without its tile.
+const MARK = raw(`<svg class="wordmark__mark" viewBox="84 76 402 365" aria-hidden="true" focusable="false">
+  <path fill="var(--mango)" d="M112 262C90 210 80 152 86 102C88 82 108 74 124 85C168 115 208 143 238 178ZM256 140C344 140 410 190 410 266C410 356 344 440 256 440C168 440 102 356 102 266C102 190 168 140 256 140ZM310 152C356 106 440 116 466 178C486 228 488 284 477 322C468 351 437 353 426 326C416 300 403 268 392 238Z"/>
+  <path fill="var(--paper)" d="M251 199C253 192 259 192 261 199C266 222 274 244 291 259C312 277 348 304 348 350C348 398 306 422 256 422C206 422 164 398 164 350C164 304 200 277 221 259C238 244 246 222 251 199Z"/>
+  <path fill="var(--ink)" d="M162 280a20 20 0 1 0 40 0a20 20 0 1 0 -40 0ZM310 280a20 20 0 1 0 40 0a20 20 0 1 0 -40 0ZM222 327C222 316 237 314 256 314C275 314 290 316 290 327C290 344 270 357 256 357C242 357 222 344 222 327Z"/>
+  <path fill="none" stroke="var(--ink)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" d="M256 354V368M217 373C227 392 246 392 256 372C266 392 285 392 295 373"/>
+  <path fill="var(--paper)" d="M182.5 272a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0ZM330.5 272a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0Z"/>
+  <path fill="var(--hibiscus)" stroke="var(--paper)" stroke-width="26" paint-order="stroke" d="M289.6 125.1a35 35 0 1 0 70 0a35 35 0 1 0 -70 0ZM327.9 142.2a35 35 0 1 0 70 0a35 35 0 1 0 -70 0ZM323.5 183.9a35 35 0 1 0 70 0a35 35 0 1 0 -70 0ZM282.5 192.6a35 35 0 1 0 70 0a35 35 0 1 0 -70 0ZM261.5 156.3a35 35 0 1 0 70 0a35 35 0 1 0 -70 0ZM304 160a28 28 0 1 0 56 0a28 28 0 1 0 -56 0Z"/>
+  <path fill="none" stroke="var(--hibiscus-press)" stroke-width="5" stroke-linecap="round" d="M340.8 140.2L349.1 121.6M353.6 162.3L373.8 164.4M336.5 181.2L340.7 201.1M313.2 170.9L295.6 181M315.9 145.5L300.8 131.9"/>
+  <circle cx="332" cy="160" r="16" fill="var(--mango)"/>
 </svg>`);
 
 type Route =
   | { name: 'deck' } | { name: 'profile'; id: string } | { name: 'search'; q: string } | { name: 'list' } | { name: 'account' } | { name: 'legal'; doc: LegalDoc }
-  | { name: 'help' } | { name: 'case'; id: string } | { name: 'lost' } | { name: 'post'; id: string } | ({ name: 'portal' } & PortalView);
+  | { name: 'shelters' } | { name: 'shelter'; slug: string } | { name: 'help' } | { name: 'case'; id: string } | { name: 'lost' } | { name: 'post'; id: string } | ({ name: 'portal' } & PortalView);
 
 /** The route for an in-app path (here()): "/mascota/luna", "/refugio/x/animales?ver=adoptados"… */
 function parse(where: string): Route {
@@ -51,6 +57,7 @@ function parse(where: string): Route {
   const [, a, b, c, d] = path.split('/');
   if (a === 'mascota' && b) return { name: 'profile', id: decodeURIComponent(b) };
   if (a === 'caso' && b) return { name: 'case', id: decodeURIComponent(b) };
+  if (a === 'refugios') return b ? { name: 'shelter', slug: decodeURIComponent(b) } : { name: 'shelters' };
   if (a === 'ayudar') return { name: 'help' };
   if (a === 'perdidos') return b ? { name: 'post', id: decodeURIComponent(b) } : { name: 'lost' };
   // The shelter portal: /refugio, /refugio/registro, /refugio/<id>/editar, and the admin console under /refugio/admin
@@ -58,6 +65,7 @@ function parse(where: string): Route {
     if (b === 'registro') return { name: 'portal', view: 'registro' };
     if (b === 'admin' && c === 'pausa') return { name: 'portal', view: 'adminPaused' };
     if (b === 'admin' && c === 'reportes') return { name: 'portal', view: 'adminReports' };
+    if (b === 'admin' && c === 'instagram') return { name: 'portal', view: 'adminFeeds' };
     if (b === 'admin' && c === 'casos') return { name: 'portal', view: 'adminCases' };
     if (b === 'reglas') return { name: 'portal', view: 'rules', next: new URLSearchParams(query).get('siguiente') };
     if (b === 'admin' && c === 'adoptantes') return { name: 'portal', view: 'adminAdopters', email: new URLSearchParams(query).get('correo') };
@@ -114,7 +122,7 @@ mount(
     ${landscape}
     <a class="skip-link" href="#view">Saltar al contenido</a>
     <header class="topbar">
-      <a class="wordmark" href="/" aria-label="${t('app.name')}, ${t('nav.explore')}">${PAW}${t('app.name')}${DEMO ? html`<span class="wordmark__demo">${t('app.demo')}</span>` : ''}</a>
+      <a class="wordmark" href="/" aria-label="${t('app.name')}, ${t('nav.explore')}">${MARK}${t('app.name')}${DEMO ? html`<span class="wordmark__demo">${t('app.demo')}</span>` : ''}</a>
       <nav class="topnav" aria-label="Principal">
         <a href="/" data-nav="deck">${t('nav.explore')}</a>
         <a href="/ayudar" data-nav="help">${t('nav.help')}</a>
@@ -134,6 +142,7 @@ mount(
       <p class="muted">${t('list.body')}</p>
       <div data-side-slots></div>
       ${helpInvite()}
+      ${sheltersInvite()}
       ${legalLinks()}
     </aside>
     <nav class="tabbar" aria-label="Principal">
@@ -154,15 +163,17 @@ const inlinePanel = $('[data-side-filters]');
 mount(inlinePanel, radiusPanel('inline'));
 const inline = bindRadiusPanel(inlinePanel, { mode: 'inline' });
 
-function openRadiusSheet() {
+/** Distance, place and filters. The filter button opens it further down, at the filters. */
+function openRadiusSheet(atFilters: boolean) {
   if (matchMedia('(min-width: 1100px)').matches && parse(here()).name === 'deck') {
     $<HTMLInputElement>('[data-radius]', inlinePanel).focus();
     return;
   }
   const dialog = openSheet(t('sheet.radius.title'), radiusPanel('sheet'), { footer: applyFooter() });
   bindRadiusPanel($('.radius-panel', dialog), { mode: 'sheet', onApply: closeSheet });
+  if (atFilters) $('.filters', dialog).scrollIntoView();
 }
-$$('[data-open-radius]').forEach((b) => b.addEventListener('click', openRadiusSheet));
+$$('[data-open-radius]').forEach((b) => b.addEventListener('click', () => openRadiusSheet(b.classList.contains('filters-button'))));
 
 /** Who's signed in, at a glance: an initial and a first name where "Cuenta" would be. */
 function account() {
@@ -202,7 +213,7 @@ function chrome(route: Route) {
   $$<HTMLAnchorElement>('[data-nav]').forEach((a) => {
     const active =
       a.dataset.nav === route.name ||
-      (route.name === 'profile' && a.dataset.nav === 'deck') ||
+      (['profile', 'shelters', 'shelter'].includes(route.name) && a.dataset.nav === 'deck') ||
       (['case', 'lost', 'post'].includes(route.name) && a.dataset.nav === 'help') ||
       (route.name === 'portal' && a.dataset.nav === 'account');
     if (active) a.setAttribute('aria-current', 'page');
@@ -225,6 +236,10 @@ function describe(route: Route): Page {
       return { index: true }; // legal.ts: its title and description are in the language of the text
     case 'search':
       return { title: titled(t('nav.search')), description: BRAND.description, index: false };
+    case 'shelters':
+      return {}; // shelters.ts: its title and description are set with the list
+    case 'shelter':
+      return {}; // likewise, shelter.ts, once the shelter is known
     case 'help':
       return { title: titled(t('help.title')), description: t('help.lede'), index: true };
     case 'case':
@@ -252,6 +267,10 @@ function render(route = parse(here())) {
       return renderProfile(view, route.id, { back: () => (history.length > 1 ? history.back() : explore()), openProfile });
     case 'search':
       return renderSearch(view, route.q, { openProfile });
+    case 'shelters':
+      return renderShelters(view);
+    case 'shelter':
+      return renderShelter(view, route.slug);
     case 'help':
       return renderHelp(view);
     case 'case':
@@ -266,8 +285,13 @@ function render(route = parse(here())) {
       return renderAccount(view);
     case 'legal':
       return renderLegal(view, route.doc);
-    case 'portal':
-      return renderPortal(view, route);
+    case 'portal': {
+      // Its own box, so an answer that arrives after they've left isn't drawn over the next page.
+      const page = document.createElement('div');
+      page.style.display = 'contents';
+      view.replaceChildren(page);
+      return renderPortal(page, route);
+    }
   }
 }
 

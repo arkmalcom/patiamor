@@ -7,6 +7,7 @@ import { activeRequestFor, cachePets, loadPets, placed, placePet, state, type Pl
 import type { PetSummary } from '../data';
 import { age, listerLabel, miniFrame } from '../ui/canvas';
 import { shareSite } from '../ui/share';
+import { sheltersInvite } from '../ui/shelters-invite';
 
 // Buscar (/buscar?q=…): for someone who saw an animal elsewhere (an Instagram post, a flyer) and wants to
 // find it here by name, or by shelter or area. It searches whatever the person's filters, species switch
@@ -61,7 +62,15 @@ function everything(q: string): Placed[] {
 
 const bits = (p: Placed) => {
   const { pet } = p;
-  return [t(`listing.species.${pet.species}`), t(`sex.${pet.sex}`), age(pet), t(`size.${pet.size}`), t('search.energy', { level: t(`energy.${pet.energy}`).toLowerCase() })].join(' · ');
+  return [
+    t(`listing.species.${pet.species}`),
+    pet.sex && t(`sex.${pet.sex}`),
+    age(pet),
+    pet.size && t(`size.${pet.size}`),
+    pet.energy && t('search.energy', { level: t(`energy.${pet.energy}`).toLowerCase() }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 };
 
 /** What's known to be good about the animal, as short tags. */
@@ -76,7 +85,8 @@ function tags(p: Placed): Raw {
   return html`${pet.status === 'reserved' ? html`<li class="result__tag--process">${t('search.inProcess')}</li>` : ''}${good.map((g) => html`<li>${icon(Check, 13)}${g}</li>`)}${activeRequestFor(pet.id) ? html`<li class="result__tag--list">${t('search.inList')}</li>` : ''}`;
 }
 
-function row(p: Placed): Raw {
+/** One animal as a result row. `lister` is dropped on a shelter's own page: the name is already its title. */
+export function petRow(p: Placed, lister = true): Raw {
   const { pet } = p;
   return html`
     <li>
@@ -85,7 +95,7 @@ function row(p: Placed): Raw {
         <span class="result__text">
           <strong class="result__name">${pet.name}</strong>
           <span class="result__bits">${bits(p)}</span>
-          <span class="result__where">${listerLabel(pet)}<span>${[...new Set([pet.place.name, pet.place.municipality])].join(', ')} · ${away(p.km)}</span></span>
+          <span class="result__where">${lister ? listerLabel(pet) : ''}<span>${[...new Set([pet.place.name, pet.place.municipality])].join(', ')} · ${away(p.km)}</span></span>
           <ul class="result__tags">${tags(p)}</ul>
         </span>
       </button>
@@ -118,14 +128,14 @@ function results(q: string, asking: Asking): Raw {
     ${status}
     ${matches.length
       ? html`<p class="search__count" role="status">${t(matches.length === 1 ? 'search.count.one' : 'search.count.many', { n: matches.length })}</p>
-          <ul class="results">${matches.map(row)}</ul>`
+          <ul class="results">${matches.map((p) => petRow(p))}</ul>`
       : asking === 'idle'
         ? html`<p class="search__count" role="status">${t('search.noExact', { q: query })}</p>`
         : ''}
     ${similar.length
       ? html`<h2 class="search__similar">${t('search.similar')}</h2>
           <p class="muted">${t('search.similarNote')}</p>
-          <ul class="results">${similar.map(row)}</ul>`
+          <ul class="results">${similar.map((p) => petRow(p))}</ul>`
       : ''}`;
 }
 
@@ -157,7 +167,8 @@ export function renderSearch(root: HTMLElement, q: string, deps: SearchDeps) {
     html`
       <section class="search" aria-labelledby="search-title">
         <h1 class="page-title" id="search-title">${t('search.title')}</h1>
-        <p class="search__lede">${t('search.lede')}</p>
+        <p class="lede">${t('search.lede')}</p>
+        ${sheltersInvite()}
         <form class="search__form" role="search" data-form>
           <label class="search__field">
             <span class="sr-only">${t('search.label')}</span>

@@ -8,6 +8,7 @@ export default defineConfig(async () => {
   return {
     plugins: [
       cloudflareTest({
+        remoteBindings: false, // the AI binding would open a session on Cloudflare; no test reaches Workers AI
         wrangler: { configPath: './wrangler.jsonc', environment: 'staging' },
         miniflare: {
           bindings: {

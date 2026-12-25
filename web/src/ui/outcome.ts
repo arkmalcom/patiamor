@@ -159,5 +159,5 @@ export function openOutcome(pet: OutcomePet, shelterId: string, onDone: (change:
 }
 
 /** The button that opens the sheet, worded for where the animal is now. */
-export const outcomeButton = (pet: OutcomePet, small = false): Raw =>
-  html`<button class="button button--outline ${small ? 'button--small' : ''}" type="button" data-outcome="${pet.id}">${t(live(pet.status) ? 'outcome.open' : 'outcome.relist')}</button>`;
+export const outcomeButton = (pet: OutcomePet, look = 'button--outline'): Raw =>
+  html`<button class="button ${look}" type="button" data-outcome="${pet.id}">${t(live(pet.status) ? 'outcome.open' : 'outcome.relist')}</button>`;

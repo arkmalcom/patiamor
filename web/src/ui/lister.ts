@@ -15,7 +15,7 @@ export function openListerRequest() {
   let place: Place | null = null;
   const body: Raw = html`
     <form class="bulk" id="lister-form" novalidate>
-      <p class="bulk__lede">${t('lister.lede')}</p>
+      <p class="lede">${t('lister.lede')}</p>
       <div class="field">
         <span class="field__label" id="lister-place-label">${t('lister.place')}</span>
         <div class="place-pick">

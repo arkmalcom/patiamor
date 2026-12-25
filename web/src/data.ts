@@ -26,23 +26,27 @@ export interface Place extends LatLng {
   hint?: string | null;
 }
 
-export type Lister = { type: 'shelter'; id: string; name: string } | { type: 'private' };
+/** `claimed` false: an unclaimed shelter, whose animals come from its own Instagram posts. */
+export type Lister = { type: 'shelter'; id: string; slug: string; name: string; claimed: boolean } | { type: 'private' };
 
 export interface PetSummary {
   id: string;
   species: Species;
   name: string;
-  sex: Sex;
+  /** Sex, size and energy are null for an animal read from a post that didn't say. */
+  sex: Sex | null;
   birthDate: string | null;
   birthDateEstimated: boolean;
-  size: Size;
-  energy: Energy;
+  size: Size | null;
+  energy: Energy | null;
   goodWith: { kids: boolean | null; dogs: boolean | null; cats: boolean | null };
-  health: { vaccinated: boolean; sterilized: boolean; dewormed: boolean };
+  /** null: not known (an imported animal whose post doesn't mention it). */
+  health: { vaccinated: boolean | null; sterilized: boolean | null; dewormed: boolean | null };
   litterId: string | null;
   status: string;
-  /** Whether an adoption request can be sent: open, busy (several already), paused, or reserved ("en proceso"). */
-  requests: 'open' | 'busy' | 'paused' | 'reserved';
+  /** Whether an adoption request can be sent: open, busy (several already), paused, or reserved ("en proceso").
+   *  `external`: an unclaimed shelter, which people write to on Instagram. */
+  requests: 'open' | 'busy' | 'paused' | 'reserved' | 'external';
   /** Living with a foster home ("En hogar temporal") meanwhile; still up for adoption. */
   fostered?: boolean;
   place: Place;
@@ -52,6 +56,9 @@ export interface PetSummary {
   photo: { url: string | null; thumb?: string | null; focus: string; count?: number };
   km?: number;
 }
+
+/** Whether the animal's shelter hasn't claimed its page: people write to it on Instagram. */
+export const isExternal = (pet: { requests: PetSummary['requests'] }) => pet.requests === 'external';
 
 export interface DonationAccount {
   bank: string;
@@ -75,8 +82,10 @@ export interface PetDetail extends PetSummary {
   adoptionFeeDop: number | null;
   photos: { url: string | null; focus: string }[];
   lister:
-    | { type: 'shelter'; id: string; name: string; description: string | null; place: string | null; municipality: string | null; visitHours: string | null; donation?: Donation | null }
+    | { type: 'shelter'; id: string; slug: string; name: string; claimed: boolean; instagram: string | null; description: string | null; place: string | null; municipality: string | null; visitHours: string | null; donation?: Donation | null }
     | { type: 'private' };
+  /** The Instagram post an imported animal was read from. */
+  source: { url: string; postedAt: string } | null;
   siblings: PetSummary[];
   /** The shelter's open help case for this same animal. */
   helpCase?: { id: string; need: HelpNeed } | null;
@@ -165,10 +174,12 @@ export function frameFor(id: string): FrameColor {
   return FRAMES[h % FRAMES.length];
 }
 
+/** Whole months on the calendar, so "2 años" stays 24 from the first day (counting days said 23). */
 export function ageMonths(birthDate: string | null): number | null {
   if (!birthDate) return null;
-  const ms = Date.now() - new Date(`${birthDate}T12:00:00`).getTime();
-  return Math.max(0, Math.floor(ms / (30.44 * 24 * 60 * 60 * 1000)));
+  const [y, m, d] = birthDate.split('-').map(Number);
+  const now = new Date();
+  return Math.max(0, (now.getFullYear() - y) * 12 + now.getMonth() + 1 - m - (now.getDate() < d ? 1 : 0));
 }
 
 export function ageGroup(months: number | null): AgeGroup | null {

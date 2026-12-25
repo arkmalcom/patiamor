@@ -1,19 +1,19 @@
 ---
 version: 1
-slug: "src-main-ts"
-primary_target: "src/main.ts"
-related_targets: ["index.html"]
+slug: "web-src-main-ts"
+primary_target: "web/src/main.ts"
+related_targets: ["web/index.html"]
 ---
 
 # Surface: adopter app (Explorar, Radio y filtros, Perfil, Mi lista)
 
-Scope: the adopter-facing mobile-first web app (wrapped later as a mobile app). Mode: **Operate**. Desktop is a real three-column layout, not a stretched phone.
+Scope: the adopter-facing mobile-first web app (wrapped later as a mobile app). Mode: **Operate**. On a computer Explorar has three columns; every other page is one centred column.
 
-Audience/job: Dominican adults on phones, often outdoors in bright daylight or at home in the evening, browsing nearby shelter dogs within a radius they set, and shortlisting at most ~3 after reflection.
+Audience/job: Dominican adults on phones, often outdoors in bright daylight or at home in the evening, browsing dogs and cats within a radius they set, and asking to adopt at most three at a time after reflection.
 
-Constraints: Spanish (DR) copy; sample data must be labeled as samples; skip = "Ahora no" (dog returns later); save = reflection first, sign-in required, 3 slots; a 4th triggers replace-or-contact (multi-adoption CTA by email, address is a placeholder). Next step after shortlisting is an open decision; do not invent a contact flow.
+Constraints: Spanish (DR) copy; sample data must be labeled as samples; skip = "Ahora no" (dog returns later); there is no plain "save": each of the 3 slots is an adoption request to the shelter, sent after the reflection questions and signing in; a 4th offers the special request for several animals. An animal from an unclaimed shelter's Instagram takes no slot and needs no sign-in: people write to the shelter there, with a message ready to copy.
 
-Memorable moment: the radius "radar". Dogs sit as dots at their real distance and bearing, and moving the slider repaints the ring and rolls the count digit by digit.
+Memorable moment: the radius "radar". Animals sit as dots at their real distance and bearing, and moving the slider repaints the ring and rolls the count digit by digit.
 
 ## Direction contract
 

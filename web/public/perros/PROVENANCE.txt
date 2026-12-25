@@ -8,3 +8,4 @@ toston.jpg  https://unsplash.com/photos (images.unsplash.com/photo-1507146426996
 brisa.jpg  https://unsplash.com/photos (images.unsplash.com/photo-1530281700549-e82e7bf110d6) — Unsplash License, sample placeholder
 miel.jpg  https://unsplash.com/photos (images.unsplash.com/photo-1588943211346-0908a1fb0b01) — Unsplash License, sample placeholder
 algodon.jpg  https://unsplash.com/photos (images.unsplash.com/photo-1534361960057-19889db9621e) — Unsplash License, sample placeholder
+afiche-merengue.jpg  a made-up flyer for the sample Instagram account (api/src/feeds/sample.ts), drawn around bizcocho.jpg

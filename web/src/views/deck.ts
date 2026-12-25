@@ -1,7 +1,8 @@
-import { Clock, Heart, MapPin, Share2, SlidersHorizontal } from 'lucide';
+import { CircleHelp, Clock, Heart, MapPin, Share2, SlidersHorizontal } from 'lucide';
 import { $, html, icon, mount, reducedMotion, type Raw } from '../dom';
 import { animals, away, formatKm, t } from '../i18n';
-import { RADIUS_ANY, activeFilterCount, emptyFilters, inReach, loadPets, nearestBeyond, nextRadius, placed, queue, radius, state, update, widenedFrom } from '../store';
+import { RADIUS_ANY, activeFilterCount, emptyFilters, inReach, loadPets, nearestBeyond, nextRadius, placed, queue, radius, state, unconfirmed, update, widenedFrom } from '../store';
+import type { PetSummary } from '../data';
 import { canvas } from '../ui/canvas';
 import { bindGallery } from '../ui/gallery';
 import { helpInvite } from '../ui/help-invite';
@@ -28,6 +29,12 @@ function widenedNote(): Raw {
   if (!w) return html``;
   const text = t('deck.widened', { animals: animals(2, state.species), km: w.km, place: state.location?.name ?? '', near: formatKm(w.nearestKm) });
   return html`<p class="deck__note" role="status">${icon(MapPin, 18)}<span>${text}</span></p>`;
+}
+
+/** This animal passed the filters only because a fact is unknown: say which, so it isn't taken for a match. */
+function unconfirmedNote(pet: PetSummary): Raw {
+  const facts = unconfirmed(pet);
+  return facts.length ? html`<p class="deck__flag" role="status">${icon(CircleHelp, 18)}<span>${facts.map((f) => t(`unconfirmed.${f}`)).join(' · ')}</span></p>` : html``;
 }
 
 /** Why the deck is empty, said honestly: seen them all, none near (the nearest are far), none yet, or none
@@ -85,7 +92,7 @@ function emptyState(): Raw {
 }
 
 /** An empty portrait frame (gently breathing while pets load). */
-const emptyFrame = (loading = false) =>
+export const emptyFrame = (loading = false) =>
   html`<div class="empty-frame${loading ? ' is-loading' : ''}" data-frame="mango" aria-hidden="true"><span class="empty-frame__canvas"></span></div>`;
 
 export function renderDeck(root: HTMLElement, deps: DeckDeps) {
@@ -125,7 +132,7 @@ export function renderDeck(root: HTMLElement, deps: DeckDeps) {
     root,
     html`
       <section class="deck" aria-labelledby="deck-title">
-        <div class="deck__top">${speciesSwitch()}${widenedNote()}</div>
+        <div class="deck__top">${speciesSwitch()}${widenedNote()}${unconfirmedNote(top.pet)}</div>
         <h1 class="sr-only" id="deck-title" tabindex="-1" data-focus>${t('nav.explore')}</h1>
         <div class="deck__stack">
           <article class="card card--top" tabindex="0" data-card

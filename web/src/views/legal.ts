@@ -30,8 +30,8 @@ export function renderLegal(root: HTMLElement, doc: LegalDoc) {
     root,
     html`
       <article class="legal" aria-labelledby="legal-title" lang="${w.lang}">
-        <button class="text-button legal__back" type="button" data-back>${icon(ArrowLeft, 18)}${w.back}</button>
-        <h1 class="page-title" id="legal-title" tabindex="-1" data-focus>${title}</h1>
+        <button class="text-button back" type="button" data-back>${icon(ArrowLeft, 18)}${w.back}</button>
+        <h1 class="page-title page-title--long" id="legal-title" tabindex="-1" data-focus>${title}</h1>
         <div class="legal__text">
           ${blocks.map(block)}
           <p class="legal__other"><a href="${policy ? w.paths.terms : w.paths.privacy}">${policy ? w.terms : w.privacy}</a></p>
