@@ -90,6 +90,7 @@ function claimCard(c: AdminClaim): Raw {
         ${row(t('shelter.instagram'), validHandle(c.shelter.handle) ? html`<a href="https://instagram.com/${c.shelter.handle}" target="_blank" rel="noopener noreferrer">@${c.shelter.handle}</a>` : null)}
         ${row(t('shelters.title'), html`<a href="/refugios/${encodeURIComponent(c.shelter.slug)}">${c.shelter.name}</a>`)}
       </dl>
+      <p>${t('feeds.claims.check')}</p>
       <form class="portal-decide" data-claim-decide="${c.id}" data-name="${c.shelter.name}">
         <label class="field">
           <span class="field__label">${t('feeds.claims.noteLabel')}</span>
