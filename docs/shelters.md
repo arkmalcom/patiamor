@@ -14,7 +14,7 @@ The first nine took part in the Cometón of 13 December 2026 ([before](https://e
 |---|---|---|---|---|
 | Adóptame RD | @adoptamerd | El Bonito | [its site](https://www.adoptamerd.com/) | |
 | Fundación Albergue S.O.S. | @alberguesos | Pedro Brand | [Petepua](https://petepua.com/heroes-sin-capa/fundacion-albergue-sos/), [Hoy, 2026](https://hoy.com.do/el-pais/mejor-amigo-peor-destino-desproteccion-perro-rd_1096440.html), [its site](https://alberguesos.com/) | |
-| Fundación Animales en Vilo | @vilofund | Los Alcarrizos | [El Día](https://eldia.com.do/entidades-privadas-y-personas-cargan-costo-de-cuidado-de-animales/), [dd.com.do](https://www.dd.com.do/dominican-organizations/animal-protection-organizations/) | the account and the area |
+| Fundación Animales en Vilo | @vilofund | Los Alcarrizos | [El Día](https://eldia.com.do/entidades-privadas-y-personas-cargan-costo-de-cuidado-de-animales/), [dd.com.do](https://www.dd.com.do/dominican-organizations/animal-protection-organizations/) | the area (the owner confirmed the account on 2026-12-25) |
 | Diakimyi, Sociedad Protectora de Animales | @diakimyi | San Cristóbal | [Petepua](https://petepua.com/heroes-sin-capa/bienestar-animal-diakimyi/) | |
 | Fundación De Blanck | @fundacion_de_blanck | La Cuaba | [Hoy, 2025](https://hoy.com.do/abandono-animal-mata-silencio-en-republica-dominicana), [Diario Libre](https://www.diariolibre.com/actualidad/ciudad/perros-rescatados-del-maltrato-esperan-ser-adoptados-te-contamos-como-OG15467382), [its site](https://fundaciondeblanck.org/) | |
 | Fundación Peluditos con Futuro (FUNDAPEF) | @fundapef | Santo Domingo | [its site](https://fundapef.org/) | the municipality, which it doesn't publish |
