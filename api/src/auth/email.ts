@@ -291,6 +291,25 @@ function renderDigest(o: { shelter: string; fresh: number; pets: string[]; unope
   return { subject, text, html };
 }
 
+/** To a shelter whose help cases have had no news in two weeks: one that's over shouldn't keep asking for money. */
+function renderCaseReminder(o: { cases: { name: string; url: string }[] }): Message {
+  const names = listOf(o.cases.map((k) => k.name));
+  const one = o.cases.length === 1;
+  const subject = one ? `¿Cómo sigue ${names}?` : `¿Cómo siguen ${names}?`;
+  const lede = `${subject} ${one ? 'Su caso lleva' : 'Sus casos llevan'} más de dos semanas sin novedades en ${BRAND.name}.`;
+  const more = one
+    ? 'Si ya recibió la ayuda, si no sobrevivió o si ya no hace falta, cierra el caso para que no siga pidiendo dinero. Si todavía la necesita, cuenta cómo va en una novedad.'
+    : 'Si alguno ya recibió la ayuda, no sobrevivió o ya no la necesita, cierra su caso para que no siga pidiendo dinero. Del que todavía la necesite, cuenta cómo va en una novedad.';
+  const end = 'Un caso que pasa 30 días sin novedades deja de mostrarse hasta que publiques una.';
+  const text = [lede, '', more, '', ...o.cases.map((k) => `${k.name}: ${k.url}`), '', end].join('\n');
+  const html = shell(`
+      <tr><td style="padding:0 28px 8px;font-size:18px;line-height:1.4;font-weight:bold">${escape(lede)}</td></tr>
+      <tr><td style="padding:8px 28px;font-size:16px;line-height:1.5">${escape(more)}</td></tr>
+      ${o.cases.map((k) => `<tr><td style="padding:12px 28px 4px">${button(k.url, `Abrir el caso de ${k.name}`)}</td></tr>`).join('')}
+      <tr><td style="padding:20px 28px 28px;font-size:13px;line-height:1.5;color:#4a5275">${escape(end)}</td></tr>`);
+  return { subject, text, html };
+}
+
 /** "Avísame": pets this person was waiting for can take requests again. */
 function renderAvailable(o: { pets: { name: string; url: string }[] }): Message {
   const names = listOf(o.pets.map((p) => p.name));
@@ -342,7 +361,7 @@ export function isQuotaError(status: number, body: string): boolean {
   }
 }
 
-export type EmailKind = 'signin' | 'request_sent' | 'shelter_decision' | 'digest' | 'available' | 'bulk_admin' | 'bulk_decision' | 'owner_admin' | 'owner_decision' | 'pause_cleared' | 'review_admin' | 'listing_review' | 'request_closed' | 'claim_admin' | 'claim_decision';
+export type EmailKind = 'signin' | 'request_sent' | 'shelter_decision' | 'digest' | 'available' | 'bulk_admin' | 'bulk_decision' | 'owner_admin' | 'owner_decision' | 'pause_cleared' | 'review_admin' | 'listing_review' | 'request_closed' | 'claim_admin' | 'claim_decision' | 'case_reminder';
 
 // One budget for every email (email_log, migration 0007). Sign-in codes may use all of it; everything
 // else stops short, so a busy day of confirmations can never lock people out of signing in.
@@ -415,6 +434,9 @@ export const sendPauseClearedEmail = (env: Env, to: string, o: { note: string | 
 
 export const sendDigestEmail = (env: Env, to: string, o: { shelter: string; fresh: number; pets: string[]; unopened: number; inboxUrl: string }) =>
   send(env, 'digest', to, renderDigest(o), `shelter=${o.shelter} fresh=${o.fresh} unopened=${o.unopened}`);
+
+export const sendCaseReminderEmail = (env: Env, to: string, o: { cases: { name: string; url: string }[] }) =>
+  send(env, 'case_reminder', to, renderCaseReminder(o), `cases=${o.cases.map((k) => k.name).join('|')}`);
 
 export const sendClosedEmail = (env: Env, to: string, o: { notices: ClosedNotice[]; listUrl: string; exploreUrl: string }) =>
   send(env, 'request_closed', to, renderClosed(o), `closed=${o.notices.map((n) => `${n.pet}:${n.outcome}`).join('|')}`);

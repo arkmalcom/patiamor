@@ -1,19 +1,20 @@
 import { isoIn, nowIso } from './auth/crypto';
-import { hasEmailBudget, sendAvailableEmail, sendClosedEmail, sendDigestEmail, type ClosedNotice, type ClosedOutcome } from './auth/email';
+import { hasEmailBudget, sendAvailableEmail, sendCaseReminderEmail, sendClosedEmail, sendDigestEmail, type ClosedNotice, type ClosedOutcome } from './auth/email';
+import { CASE_VISIBLE, REMIND_DAYS } from './cases';
 import type { Env } from './env';
 import { REQUEST_CAP, VISIBLE } from './pets';
 
 // The morning job (cron in wrangler.jsonc, 8:00 in the DR). Instead of an email per request, which the
-// free email plan can't afford, each shelter with new requests gets one summary a day, and people who
-// asked "Avísame" hear once when a pet takes requests again. Everything draws on the shared daily email
-// budget, which always keeps room for sign-in codes; what doesn't fit goes out the next morning, and
-// shelters see every request in the portal meanwhile.
+// free email plan can't afford, each shelter with new requests gets one summary a day, one whose help case
+// has gone quiet is asked how the animal is, and people who asked "Avísame" hear once when a pet takes
+// requests again. Everything draws on the shared daily email budget, which always keeps room for sign-in
+// codes; what doesn't fit goes out the next morning, and shelters see every request in the portal meanwhile.
 //
 // People who asked to adopt are emailed only when a request ends without a home for them (the shelter moved
 // on, the animal went to another family or left Patiamor), at most once a morning however many ended. Good
 // news needs no email: the shelter has already told them (owner decision, 2026-10-16).
 
-export type DigestResult = { shelters: number; digestEmails: number; alertEmails: number; closedEmails: number; deferred: boolean };
+export type DigestResult = { shelters: number; digestEmails: number; reminderEmails: number; alertEmails: number; closedEmails: number; deferred: boolean };
 
 /** A request that ended more than this long ago isn't announced any more (the job was down, or the budget ran out). */
 const NOTICE_DAYS = 3;
@@ -33,7 +34,7 @@ export function noticeFor(r: { closed_reason: string | null; pet: string; lister
 export async function runDigest(env: Env, origin = env.APP_ORIGIN ?? ''): Promise<DigestResult> {
   const db = env.DB;
   const started = nowIso();
-  const result: DigestResult = { shelters: 0, digestEmails: 0, alertEmails: 0, closedEmails: 0, deferred: false };
+  const result: DigestResult = { shelters: 0, digestEmails: 0, reminderEmails: 0, alertEmails: 0, closedEmails: 0, deferred: false };
 
   // Shelters with unopened requests no summary has mentioned yet, and how many are unopened in total.
   const { results: shelters } = await db
@@ -67,6 +68,31 @@ export async function runDigest(env: Env, origin = env.APP_ORIGIN ?? ''): Promis
     }
     await db.prepare('UPDATE adoption_requests SET digested_at = ? WHERE id IN (SELECT value FROM json_each(?))').bind(started, s.ids).run();
     result.shelters++;
+  }
+
+  // Help cases donors still see, with no news in two weeks. Once each, until there's news: then the count starts again.
+  if (!result.deferred) {
+    const { results: quiet } = await db
+      .prepare(
+        `SELECT s.id, u.email, json_group_array(json_object('id', k.id, 'name', k.name)) AS cases
+           FROM cases k JOIN shelters s ON s.id = k.shelter_id JOIN shelter_members m ON m.shelter_id = s.id JOIN users u ON u.id = m.user_id
+          WHERE ${CASE_VISIBLE} AND k.active_at < ? AND (k.reminded_at IS NULL OR k.reminded_at < k.active_at)
+          GROUP BY s.id, u.id ORDER BY min(k.active_at)`,
+      )
+      .bind(isoIn(-REMIND_DAYS * 24 * 60 * 60 * 1000))
+      .all<{ id: string; email: string; cases: string }>();
+    for (const q of quiet) {
+      if (!(await hasEmailBudget(db, 'case_reminder'))) {
+        result.deferred = true;
+        break;
+      }
+      const cases = JSON.parse(q.cases) as { id: string; name: string }[];
+      const at = `${origin}/refugio/${encodeURIComponent(q.id)}/casos`;
+      await sendCaseReminderEmail(env, q.email, { cases: cases.map((k) => ({ name: k.name, url: `${at}/${encodeURIComponent(k.id)}#novedades` })) })
+        .then(() => db.prepare('UPDATE cases SET reminded_at = ? WHERE id IN (SELECT value FROM json_each(?))').bind(started, JSON.stringify(cases.map((k) => k.id))).run())
+        .catch((err) => console.error('case reminder email failed', q.id, err));
+      result.reminderEmails++;
+    }
   }
 
   // "Avísame": pets that reopened after the person asked, and can take a request right now.

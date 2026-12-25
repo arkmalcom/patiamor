@@ -148,7 +148,7 @@ export interface GonePost extends Omit<LostPost, 'seenOn' | 'publishedAt' | 'act
   status: 'home' | 'closed' | 'expired';
 }
 
-/** What an old link to a case that ended (or is paused: no news in 60 days) still shows. */
+/** What an old link to a case that ended (or is paused: no news in 30 days) still shows. */
 export interface GoneCase {
   id: string;
   name: string;

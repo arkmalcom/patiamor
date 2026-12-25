@@ -108,7 +108,11 @@ export async function renderCaseForm(root: HTMLElement, shelterId: string, caseI
     if (caseId) {
       const { shelter, case: k, pets } = await api.portalCase(caseId);
       if (shelter.id !== shelterId) throw new ApiError('not_found', {});
-      return k.status === 'resolved' || k.status === 'closed' ? endedView(root, shelter, k) : form(root, shelter, pets, k);
+      if (k.status === 'resolved' || k.status === 'closed') return endedView(root, shelter, k);
+      form(root, shelter, pets, k);
+      // From the reminder email ("¿Cómo sigue…?"): to where news are posted and the case is closed.
+      if (location.hash === '#novedades') root.querySelector('#novedades')?.scrollIntoView();
+      return;
     }
     const { shelter, pets } = await api.shelterCases(shelterId);
     if (shelter.status !== 'verified') throw new ApiError('not_found', {});
@@ -289,7 +293,7 @@ function form(root: HTMLElement, shelter: CaseShelter, pets: CasePet[], existing
 /** News on an open case: write one, or take back one posted by mistake. */
 function updates(k: Full): Raw {
   return html`
-    <section class="portal-card case-news" aria-labelledby="news-title">
+    <section class="portal-card case-news" id="novedades" aria-labelledby="news-title">
       <h2 class="section-title" id="news-title">${t('cases.updates')}</h2>
       <p class="muted">${t('cases.updatesLede')}</p>
       <form class="case-news__form" data-news novalidate>

@@ -21,7 +21,7 @@ Both exist so a slip can't take down production or lose real shelters' data.
 | `prod` | production | `patiamor` | `patiamor-db` (real data only) | https://patiamor.com |
 
 Two cron triggers (`triggers.crons`) run in each environment; `scheduled` in `api/src/index.ts` tells them apart by their pattern:
-- `0 12 * * *` (8:00 in the DR), the morning job: the summaries and "Avísame" alerts in `api/src/digest.ts`, and `trimPhotos` in `api/src/lifecycle.ts`, which deletes R2 objects by design, as the approved photo cost plan says.
+- `0 12 * * *` (8:00 in the DR), the morning job: the summaries, help-case reminders and "Avísame" alerts in `api/src/digest.ts`, and `trimPhotos` in `api/src/lifecycle.ts`, which deletes R2 objects by design, as the approved photo cost plan says.
 - `*/5 * * * *`, the Instagram reader (`feedStep` in `api/src/feeds/sync.ts`; the contract is `docs/aggregator.md`): one small step per run.
 
 The free plan allows 5 cron triggers per account, so 4 are taken. Test one locally with `cf dev --test-scheduled`, then open `/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*` (`/__scheduled` gives you the app's own page instead, because of the single-page fallback). On staging, an admin can run the morning job from Administración → Herramientas ("Enviar ahora el resumen de la mañana") and a feed check from Administración → Instagram.

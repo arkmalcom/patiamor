@@ -2,13 +2,14 @@ import { env, exports } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { forgetCatalogVersion } from '../src/cache';
 import { trimEndedCasePhotos } from '../src/cases';
+import { runDigest } from '../src/digest';
 import { contactNumbers } from '../../web/src/money';
 import { api, fakeJpeg, fakeWebp, ORIGIN, signIn } from './helpers';
 
 // Help cases (migration 0025, owner decision 2026-10-28): verified shelters (or an admin, for one) ask for help
 // with an animal's medical costs, apart from adoption. Donors give to the shelter's own accounts; a case
-// needs them to be seen, can't carry phone or account numbers, drops out of view after 60 days without news,
-// and ends with what happened.
+// needs them to be seen, can't carry phone or account numbers, drops out of view after 30 days without news (the
+// shelter is asked about it at 14), and ends with what happened.
 
 const application = {
   name: 'Patas Unidas',
@@ -57,6 +58,10 @@ async function openCase(body: object = luna) {
   expect((await save(id, s.owner.cookie, { ...body, publish: true })).json.case.status).toBe('open');
   return { ...s, caseId: id };
 }
+
+/** As if the case's last news were from `days` days ago, and a reminder from `reminded` days ago. */
+const quietFor = (caseId: string, days: number, reminded: number | null = null) =>
+  env.DB.prepare("UPDATE cases SET active_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?), reminded_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?) WHERE id = ?").bind(`-${days} days`, reminded === null ? null : `-${reminded} days`, caseId).run();
 
 beforeEach(() => forgetCatalogVersion());
 
@@ -190,9 +195,11 @@ describe('what donors see', () => {
     expect(JSON.stringify(paused.json)).not.toContain('812-345678-9');
   });
 
-  it('drop out of view after 60 days without news, and come back with an update', async () => {
+  it('drop out of view after 30 days without news, and come back with an update', async () => {
     const { owner, caseId } = await openCase();
-    await env.DB.prepare("UPDATE cases SET active_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-61 days') WHERE id = ?").bind(caseId).run();
+    await quietFor(caseId, 29);
+    expect((await publicCase(caseId)).status).toBe(200);
+    await quietFor(caseId, 31);
     expect((await publicCase(caseId)).json.case.status).toBe('paused');
     expect((await api(`/api/portal/cases/${caseId}`, { cookie: owner.cookie })).json.case.stale).toBe(true);
 
@@ -234,6 +241,61 @@ describe('what donors see', () => {
     expect(page).toContain('<meta property="og:title" content="Luna necesita tu ayuda" />');
     expect(page).toContain('Necesita una cirugía · costo estimado RD$35,000 · Patas Unidas');
     expect((await exports.default.fetch(new Request(`${ORIGIN}/caso/no-existe`))).status).toBe(404);
+  });
+});
+
+describe('asking how the animal is', () => {
+  const remind = async () => (await runDigest(env, ORIGIN)).reminderEmails;
+
+  it('emails whoever runs the shelter after 14 days without news, once until there is news', async () => {
+    const { owner, id, caseId } = await openCase();
+    const maintainer = await signIn();
+    await env.DB.prepare("INSERT INTO shelter_members (shelter_id, user_id, role) VALUES (?, ?, 'maintainer')").bind(id, maintainer.id).run();
+    await quietFor(caseId, 13);
+    expect(await remind()).toBe(0);
+    await quietFor(caseId, 15);
+    expect(await remind()).toBe(2);
+    expect(await remind()).toBe(0);
+    // News starts the count again.
+    await api(`/api/portal/cases/${caseId}/updates`, { method: 'POST', cookie: owner.cookie, body: { body: 'Sigue en tratamiento y ya come sola.' } });
+    expect(await remind()).toBe(0);
+    await quietFor(caseId, 15, 20);
+    expect(await remind()).toBe(2);
+  });
+
+  it('one email for all of a shelter\'s quiet cases', async () => {
+    const { owner, id, caseId } = await openCase();
+    const other = (await create(id, owner.cookie, { ...luna, name: 'Toto' })).json.case.id as string;
+    await addPhoto(other, owner.cookie);
+    await save(other, owner.cookie, { ...luna, name: 'Toto', publish: true });
+    await quietFor(caseId, 15);
+    await quietFor(other, 20);
+    expect(await remind()).toBe(1);
+    expect(await remind()).toBe(0);
+  });
+
+  it('not about a case donors can\'t see: a draft, one that ended, one already hidden, or a shelter without accounts', async () => {
+    const { owner, id, caseId } = await openCase();
+    const draft = (await create(id, owner.cookie)).json.case.id as string;
+    await quietFor(draft, 15);
+    await quietFor(caseId, 31);
+    expect(await remind()).toBe(0);
+    await quietFor(caseId, 15);
+    await api(`/api/portal/shelters/${id}/donation`, { method: 'PUT', cookie: owner.cookie, body: { accounts: [], note: null } });
+    expect(await remind()).toBe(0);
+    await api(`/api/portal/shelters/${id}/donation`, { method: 'PUT', cookie: owner.cookie, body: { accounts: [account], note: null } });
+    await api(`/api/portal/cases/${caseId}/end`, { method: 'POST', cookie: owner.cookie, body: { status: 'resolved', outcome: 'La operaron y ya camina. ¡Gracias!' } });
+    expect(await remind()).toBe(0);
+  });
+
+  it('waits for tomorrow when the day\'s emails are spent', async () => {
+    const { caseId } = await openCase();
+    await quietFor(caseId, 15);
+    await env.DB.prepare('DELETE FROM email_log').run();
+    await env.DB.prepare("INSERT INTO email_log (kind) SELECT 'signin' FROM (WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 80) SELECT i FROM n)").run();
+    expect(await runDigest(env, ORIGIN)).toMatchObject({ reminderEmails: 0, deferred: true });
+    await env.DB.prepare('DELETE FROM email_log').run();
+    expect(await remind()).toBe(1);
   });
 });
 

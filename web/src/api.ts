@@ -347,7 +347,7 @@ export interface CaseForm {
   /** The same animal's listing, if it has one. */
   petId: string | null;
 }
-/** A case in the portal, every status. `stale`: open, but hidden for want of news in 60 days. */
+/** A case in the portal, every status. `stale`: open, but hidden for want of news in 30 days. */
 export interface PortalCase extends CaseForm {
   id: string;
   status: CaseStatus;
@@ -599,7 +599,7 @@ export const api = {
   deleteLostPhoto: (postId: string, photoId: string) => call<{ ok: true }>(`/api/portal/lost/${encodeURIComponent(postId)}/photos/${encodeURIComponent(photoId)}`, 'DELETE', {}),
   /** The phone people see on lost and found posts; owners change it any time. */
   savePublicPhone: (shelterId: string, phone: string) => call<{ publicPhone: string }>(`/api/portal/shelters/${encodeURIComponent(shelterId)}/phone`, 'PUT', { phone }).then((r) => r.publicPhone),
-  runDigest: () => call<{ shelters: number; digestEmails: number; alertEmails: number; closedEmails: number; deferred: boolean }>('/api/admin/digest', 'POST', {}),
+  runDigest: () => call<{ shelters: number; digestEmails: number; reminderEmails: number; alertEmails: number; closedEmails: number; deferred: boolean }>('/api/admin/digest', 'POST', {}),
   /** How many of each kind of request are waiting for an admin. */
   adminSummary: () => call<{ shelters: number; owners: number; bulk: number; paused: number; reports: number; feeds: number }>('/api/admin/summary'),
   adminPaused: () => call<{ paused: AdminPaused[] }>('/api/admin/paused').then((r) => r.paused),

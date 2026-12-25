@@ -199,6 +199,11 @@ INSERT OR IGNORE INTO case_updates (id, case_id, body, created_by, created_at) V
   ('seed-case-update-morena', 'seed-case-morena', 'Ya tenemos la fecha de la cirugía: la semana que viene. ¡Gracias a quienes ya ayudaron!', 'seed-vol-gazcue',
    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 days'));
 
+-- However long ago they were added, both stay in view: Morena with recent news, and Ceniza quiet for 15 days, so the
+-- morning job asks its shelter how she is (migration 0031).
+UPDATE cases SET active_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 days') WHERE id = 'seed-case-morena' AND active_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-14 days');
+UPDATE cases SET active_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-15 days') WHERE id = 'seed-case-ceniza' AND active_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days');
+
 -- Lost and found (migration 0026): one animal lost and one found, posted by the same sample shelter (its
 -- public phone is the number people call). Fictional.
 INSERT OR IGNORE INTO lost_found (id, shelter_id, kind, species, name, sex, description, place_id, seen_on, status, created_by, published_at, active_at) VALUES
