@@ -40,7 +40,7 @@ export const readInstagram: ReadFeed = async (env, handle, o = {}) => {
   const media = `media${o.after ? `.after(${o.after.replace(/[^\w=-]/g, '')})` : ''}.limit(${PAGE}){id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{media_type,media_url,thumbnail_url}}`;
   const fields = `business_discovery.username(${handle}){${o.claimCode ? 'username,biography' : `id,username,name,biography,website,${media}`}}`;
   const res = await fetch(`${GRAPH}/${env.INSTAGRAM_USER_ID}?fields=${encodeURIComponent(fields)}`, { headers: { Authorization: `Bearer ${env.INSTAGRAM_TOKEN}` }, signal: AbortSignal.timeout(10_000) });
-  const body = await res.json<{ business_discovery?: { username: string; name?: string; biography?: string; website?: string; media?: { data: Raw[]; paging?: { cursors?: { after?: string }; next?: string } } }; error?: { code?: number; error_subcode?: number } }>().catch(() => ({}) as never);
+  const body = await res.json<{ business_discovery?: { username: string; name?: string; biography?: string; website?: string; media?: { data: Raw[]; paging?: { cursors?: { after?: string } } } }; error?: { code?: number; error_subcode?: number } }>().catch(() => ({}) as never);
   if (body.error || !res.ok || !body.business_discovery) {
     const { code, error_subcode: sub } = body.error ?? {};
     if (code === 190) throw new FeedError('token');
@@ -52,7 +52,8 @@ export const readInstagram: ReadFeed = async (env, handle, o = {}) => {
   const page: FeedPage = {
     account: { handle: d.username, name: d.name || null, bio: d.biography || null, website: d.website || null },
     posts: (d.media?.data ?? []).map(postOf),
-    next: d.media?.paging?.next ? (d.media.paging.cursors?.after ?? null) : null,
+    // Read through another account, the last page is the one without this cursor: there is never a "next" link.
+    next: d.media?.paging?.cursors?.after ?? null,
   };
   return page;
 };

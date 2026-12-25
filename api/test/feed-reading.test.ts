@@ -68,10 +68,28 @@ describe('facts need the caption\'s own words', () => {
     expect(read('Perrito 8095551234', [['name', '8095551234', '8095551234']]).name).toBeNull();
     expect(read('Perrita 2024', [['name', '2024', '2024']]).name).toBeNull();
     expect(read('Se llama Luna 2 y es buena', [['name', 'Luna 2', 'Luna 2']]).name).toBe('Luna 2');
+    for (const written of ['LUNA', 'luna', 'Luna']) expect(read(`${written} te espera`, [['name', written, written]]).name).toBe('Luna');
   });
 
   it('takes a fact written the short way, and never a word like "gatita" for a name', () => {
     expect(factsIn({ kind: 'adoption', sure: true, species: 'gato', count: 1, facts: [{ words: 'serán medianos', size: 'mediano' }, { words: 'Gatita', fact: 'name', value: 'Gatita' }, null] }, 'Gatita. serán medianos', POSTED)).toMatchObject({ size: 'mediano', name: null });
+  });
+});
+
+describe('an offer', () => {
+  it('says so or describes the animal: a slogan under every post is not one', () => {
+    for (const caption of ['Dios la bendiga 🙏 #adoptanocompres #adoptdontshop', 'Rescatada hoy del malecón. ¡Adopta, no compres!', 'Toda victoria deja cicatrices #noCompresAdopta']) expect(read(caption).sure, caption).toBe(false);
+    for (const caption of ['¿Te animas a adoptar a Panda? #adoptanocompres', 'Necesitamos un hogar para él', 'Interesados por privado']) expect(read(caption).sure, caption).toBe(true);
+    expect(read('Don Pepe, castrado, se lleva con gatos', [['sterilized', 'castrado'], ['cats', 'se lleva con gatos']]).sure).toBe(true);
+    expect(read('Rescatada en Villa Mella', [['place', 'Villa Mella', 'Villa Mella']]).sure).toBe(false);
+  });
+});
+
+describe('a goodbye', () => {
+  it('says the animal died: a dog that travels to its new family has not', () => {
+    const kind = (caption: string) => read(caption, [], { kind: 'died' }).kind;
+    for (const caption of ['Vuela alto, Coco 🌈', 'Hoy partió nuestro viejito', 'Se nos fue Luna', 'Descansa, mi niña']) expect(kind(caption), caption).toBe('died');
+    for (const caption of ['Buen viaje, Coco 😭 Te vamos a extrañar', 'Coco vuela a Canadá 😭', 'Hoy partió hacia su nueva vida']) expect(kind(caption), caption).toBe('other');
   });
 });
 
@@ -98,7 +116,7 @@ describe('lost and found', () => {
 
   it('a caption that looks for an owner is never sure to be an adoption', () => {
     for (const caption of ['¿De quién es esta gatica? Para entregarla pedimos una foto con ella.', 'Si es tuyo, escríbenos.', 'Buscamos a su dueño.', 'La cuidamos hasta que aparezca su dueña.']) expect(read(caption).sure, caption).toBe(false);
-    for (const caption of ['Luna busca su familia para siempre.', 'Su dueña falleció y no puede quedarse.', 'Busca un dueño responsable.']) expect(read(caption).sure, caption).toBe(true);
+    for (const caption of ['Luna busca su familia para siempre.', 'Su dueña falleció y necesita otra casa.', 'Busca un dueño responsable.']) expect(read(caption).sure, caption).toBe(true);
   });
 });
 
@@ -128,12 +146,14 @@ describe('what happens to a post', () => {
     const say = (over: Partial<Reading>, caption = 'Luna busca hogar', photos = 1) => judge(reading(over), caption, photos);
     expect(say({})).toEqual({ do: 'publish' });
     expect(say({ sure: false })).toEqual({ do: 'review', reason: 'unsure' });
+    expect(say({}, 'Con tu aporte comen todos.\n\nAdopta un cachorro: 809-555-0134')).toEqual({ do: 'review', reason: 'unsure' });
+    expect(say({ name: 'Luna' }, 'Luna busca hogar: 809-555-0134')).toEqual({ do: 'publish' });
     expect(say({ species: null })).toEqual({ do: 'review', reason: 'species' });
     expect(say({ species: 'otro', count: 2 })).toEqual({ do: 'review', reason: 'species' });
     expect(say({ species: 'otro' })).toEqual({ do: 'ignore', reason: 'otro' });
     expect(say({}, undefined, 0)).toEqual({ do: 'review', reason: 'photo' });
     expect(say({}, 'Golden de 2 meses. Precio por interno.')).toEqual({ do: 'review', reason: 'money' });
-    for (const caption of ['No se venden, ¡se adoptan!', 'Cuota de adopción RD$1,500', 'No lo vendo, busco una familia']) expect(say({}, caption), caption).toEqual({ do: 'publish' });
+    for (const caption of ['No se venden, ¡se adoptan!', 'Cuota de adopción RD$1,500', 'No lo vendo, busco una familia']) expect(say({ name: 'Luna' }, caption), caption).toEqual({ do: 'publish' });
     expect(say({ kind: 'adopted' })).toEqual({ do: 'adopted' });
     expect(say({ kind: 'died' })).toEqual({ do: 'died' });
     for (const kind of ['lost_found', 'fundraising', 'sale', 'other'] as const) expect(say({ kind })).toEqual({ do: 'ignore', reason: kind });
@@ -142,16 +162,32 @@ describe('what happens to a post', () => {
 
 describe('what a listing gets', () => {
   it('a name, or what to call it', () => {
-    expect(nameFor(reading({ name: 'Luna' }))).toBe('Luna');
-    expect(nameFor(reading({ sex: 'hembra' }))).toBe('Perrita');
-    expect(nameFor(reading({ species: 'gato' }))).toBe('Gatito');
-    expect(nameFor(reading({ species: 'gato', count: 3, sex: 'hembra' }))).toBe('3 gatitas');
+    expect(nameFor(reading({ name: 'Luna' }), '')).toBe('Luna');
+    expect(nameFor(reading({ sex: 'hembra' }), '')).toBe('Perrita');
+    expect(nameFor(reading({ species: 'gato' }), '')).toBe('Gatito');
+    for (const says of ['3 gatitas buscan hogar', '¡Tres hermanas!']) expect(nameFor(reading({ species: 'gato', count: 3, sex: 'hembra' }), says)).toBe('3 gatitas');
+    expect(nameFor(reading({ count: 2 }), 'Ayúdanos a encontrar un hogar para ellos')).toBe('Perritos'); // two in the photo is only a guess
   });
 
   it('the shelter\'s words, without hashtags, handles, links, numbers or money', () => {
     const story = storyFrom(`Luna 🐶\n\nLlegó flaquita y hoy corre feliz. Es #perrita de casa! Cuota de adopción RD$1,500.\nEscribe al 809-555-0134 o a @patitas. Más en www.patitas.do\nBanreservas 960-1234567-8\n🐾🐾\n\n\nLa entregamos en Santiago.\n#adopta #perrosrd`);
     expect(story).toBe('Luna 🐶\n\nLlegó flaquita y hoy corre feliz. Es perrita de casa!\n\nLa entregamos en Santiago.');
     expect(storyFrom('Estos bebés NO SE VENDEN, se adoptan 💛')).toBe('Estos bebés se adoptan 💛');
+    expect(storyFrom('Kira busca un #hogar!\nMírala correr #adoptanocompres❤️ #RD')).toBe('Kira busca un hogar!\nMírala correr');
+  });
+
+  it('nothing from the block about donating that some put under every post', () => {
+    const block = 'Formulario de adopción\n\n🟢 \u202a+1 (829) 555\u20110134\u202c Ana\n\nAlimenta un perrito del refugio\n\nAportes para su comida\n\nBanco Popular\n812345678\nCuenta Corriente\nFundación Patitas\nRNC 430123456\n\nws +1 809-555-0134';
+    expect(storyFrom(`Kira es rápida 🤍\n\n${block}\n\nLe gusta el agua.`)).toBe('Kira es rápida 🤍\n\nLe gusta el agua.');
+    expect(storyFrom('Toby te cuenta su historia. Escríbenos al 809-555-0134.')).toBe('Toby te cuenta su historia.');
+  });
+
+  it('the sentences on the picture too, when the caption says little', () => {
+    expect(storyFrom('Mírala correr 🤍', '¿Adoptarías una perrita\nde tres patas? 🥺\nEditar')).toBe('Mírala correr 🤍\n\n¿Adoptarías una perrita de tres patas? 🥺');
+    expect(storyFrom('Luna busca hogar', 'LUNA\n2 AÑOS\nVACUNADA')).toBe('Luna busca hogar'); // labels, already facts of the listing
+    expect(storyFrom('', 'LUNA\n2 AÑOS')).toBe('LUNA\n2 AÑOS');
+    const long = 'Luna llegó flaquita y hoy corre feliz con los demás. '.repeat(5).trim();
+    expect(storyFrom(long, 'Ayúdanos a encontrar un hogar para ella')).toBe(long);
   });
 
   it('a long story ends at a sentence', () => {

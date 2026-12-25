@@ -46,6 +46,7 @@ describe('money language', () => {
     expect(moneyWords('solo $ 500')).toEqual(['$ 500']);
     expect(moneyWords('Llama al 809-555-1234')).toEqual(['809-555-1234']);
     expect(moneyWords('WhatsApp +1 829 555 1234')).toEqual(['+1 829 555 1234']);
+    expect(moneyWords('\u202a+1 (829) 555\u20111234\u202c Ana')).toEqual(['+1 (829) 555-1234']); // pasted from a contact card
     expect(moneyWords('Disponible para monta')).toEqual(['monta']);
     expect(moneyWords('Puedes reservarlo hoy')).toEqual(['reservarlo']);
   });

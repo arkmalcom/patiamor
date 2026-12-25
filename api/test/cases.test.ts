@@ -328,6 +328,7 @@ describe('contactNumbers', () => {
   it('finds phones and account numbers, not amounts or dates', () => {
     expect(contactNumbers('Llama al (809) 555-1234 o al +1 829 555 0000')).toEqual(['555-1234', '1 829 555 0000']);
     expect(contactNumbers('Cuenta 812-345678-9')).toEqual(['812-345678-9']);
+    expect(contactNumbers('Cuenta 812\u2011345678\u20139')).toEqual(['812-345678-9']); // with dashes pasted from elsewhere
     expect(contactNumbers('Cuesta RD$35,000, unos 1.500.000 en total, el 28-10-2026 o 2026-10-28')).toEqual([]);
   });
 });
