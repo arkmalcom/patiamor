@@ -7,6 +7,7 @@ import type { AppContext } from './env';
 import { placeById } from './places';
 import { drPhone } from './requests';
 import { tellAdmins } from './feeds/claims';
+import { parseHandle } from './feeds/instagram';
 import { feedOf } from './feeds/shelters';
 
 // The shelter portal (/refugio): register a shelter, follow its verification, keep its public profile
@@ -80,6 +81,7 @@ export function readApplication(b: Record<string, unknown>) {
   const contactPhone = drPhone(text(b.contactPhone, 30));
   const publicPhone = b.publicPhone ? drPhone(text(b.publicPhone, 30)) : null;
   const email = text(b.email, 120) || null;
+  const instagram = parseHandle(b.instagram);
   // References: the first is required; up to two more are optional but must be complete if started.
   const given = Array.isArray(b.references) ? b.references : [b.reference];
   const refs = given.slice(0, MAX_REFERENCES).map((r) => {
@@ -100,6 +102,7 @@ export function readApplication(b: Record<string, unknown>) {
     contactPhone,
     rnc: text(b.rnc, 40) || null,
     address: longText(b.address, 300),
+    instagram,
     social: links(b.social),
     history: longText(b.history, 2000),
     referenceName: ref.name,
@@ -115,6 +118,7 @@ export function readApplication(b: Record<string, unknown>) {
   // Required since 2026-10-28: lost and found posts send people to it (lostfound.ts).
   else if (!publicPhone) error = 'invalid_public_phone';
   else if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error = 'invalid_email';
+  else if (b.instagram && !instagram) error = 'invalid_instagram';
   else if (app.address.length < 8) error = 'invalid_address';
   else if (app.history.length < 40) error = 'history_too_short';
   else if (!completeRef(ref)) error = 'invalid_reference';
@@ -242,6 +246,7 @@ portal.post('/shelters', async (c) => {
   if (error) return c.json({ error }, 400);
 
   const db = c.env.DB;
+  if (await instagramTaken(db, app.instagram)) return c.json({ error: 'instagram_taken' }, 409);
   const owned = await db.prepare("SELECT count(*) AS n FROM shelter_members m JOIN shelters s ON s.id = m.shelter_id WHERE m.user_id = ? AND m.role = 'owner' AND s.kind = 'shelter'").bind(user.id).first<{ n: number }>();
   if ((owned?.n ?? 0) >= MAX_OWNED) return c.json({ error: 'too_many_shelters' }, 409);
   const [today, queue] = await db.batch<{ n: number }>([
@@ -257,6 +262,24 @@ portal.post('/shelters', async (c) => {
   const { id, slug } = await insertShelter(db, app, user.id, { status: 'pending' });
   return c.json({ shelter: { id, slug, name: app.name, status: 'pending' } }, 201);
 });
+
+/** Whether another page already has that Instagram: one that its shelter can claim, another shelter's, or that of one
+ *  that asked to leave. */
+export const instagramTaken = async (db: D1Database, handle: string | null, except = '') =>
+  !!handle && !!(await db.prepare('SELECT 1 FROM shelter_feeds WHERE handle = ? AND shelter_id != ?').bind(handle, except).first());
+
+/** Registering with its Instagram is the shelter's yes to reading it, and the form says so (docs/aggregator.md). It
+ *  counts from the day the shelter is verified. One that has its account here already keeps it as it is: its owner may
+ *  have stopped the reading. */
+export const readItsInstagram = (db: D1Database, id: string, how = 'al registrar el refugio') =>
+  db
+    .prepare(
+      `INSERT OR IGNORE INTO shelter_feeds (shelter_id, handle, status, note, added_by)
+       SELECT a.shelter_id, a.instagram, 'active', a.contact_name || ', ' || ? || ' (' || substr(a.submitted_at, 1, 10) || ').', m.user_id
+         FROM shelter_applications a JOIN shelter_members m ON m.shelter_id = a.shelter_id AND m.role = 'owner'
+        WHERE a.shelter_id = ? AND a.instagram IS NOT NULL LIMIT 1`,
+    )
+    .bind(how, id);
 
 /** Creates the shelter with its private application and the person as its owner. A registration starts
  *  pending; one an admin makes for someone, from details gathered by talking to them, is verified at once. */
@@ -277,11 +300,12 @@ export async function insertShelter(db: D1Database, app: ReturnType<typeof readA
       .bind(id, slug, app.name, app.description, app.placeId, app.publicPhone, app.email, app.website, app.visitHours, opts.status, verified ? now : null),
     db
       .prepare(
-        `INSERT INTO shelter_applications (shelter_id, contact_name, contact_phone, rnc, address, social, history, reference_name, reference_contact, reference_kind, more_references, reviewed_at, reviewed_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO shelter_applications (shelter_id, contact_name, contact_phone, rnc, address, instagram, social, history, reference_name, reference_contact, reference_kind, more_references, reviewed_at, reviewed_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(id, app.contactName, app.contactPhone, app.rnc, app.address, JSON.stringify(app.social), app.history, app.referenceName, app.referenceContact, app.referenceKind, JSON.stringify(app.moreReferences), verified ? now : null, verified ? (opts.adminId ?? null) : null),
+      .bind(id, app.contactName, app.contactPhone, app.rnc, app.address, app.instagram, JSON.stringify(app.social), app.history, app.referenceName, app.referenceContact, app.referenceKind, JSON.stringify(app.moreReferences), verified ? now : null, verified ? (opts.adminId ?? null) : null),
     db.prepare("INSERT INTO shelter_members (shelter_id, user_id, role) VALUES (?, ?, 'owner')").bind(id, ownerId),
+    ...(verified ? [readItsInstagram(db, id, 'al registrar el refugio con el equipo')] : []),
   ]);
   return { id, slug };
 }
@@ -348,6 +372,7 @@ portal.get('/shelters/:id', async (c) => {
           contactPhone: a.contact_phone,
           rnc: a.rnc,
           address: a.address,
+          instagram: a.instagram,
           social: JSON.parse(a.social ?? '[]') as string[],
           history: a.history,
           references: [{ name: a.reference_name, contact: a.reference_contact, kind: a.reference_kind }, ...(JSON.parse(a.more_references ?? '[]') as object[])],
@@ -418,6 +443,7 @@ portal.put('/shelters/:id/application', async (c) => {
   const body = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const { app, error } = readApplication(body);
   if (error) return c.json({ error }, 400);
+  if (await instagramTaken(db, app.instagram, id)) return c.json({ error: 'instagram_taken' }, 409);
   const now = nowIso();
   await db.batch([
     db
@@ -428,11 +454,11 @@ portal.put('/shelters/:id/application', async (c) => {
       .bind(app.name, app.description, app.placeId, app.publicPhone, app.email, app.website, app.visitHours, now, id),
     db
       .prepare(
-        `UPDATE shelter_applications SET contact_name = ?, contact_phone = ?, rnc = ?, address = ?, social = ?, history = ?,
+        `UPDATE shelter_applications SET contact_name = ?, contact_phone = ?, rnc = ?, address = ?, instagram = ?, social = ?, history = ?,
            reference_name = ?, reference_contact = ?, reference_kind = ?, more_references = ?, submitted_at = ?, reviewed_at = NULL, reviewed_by = NULL
          WHERE shelter_id = ?`,
       )
-      .bind(app.contactName, app.contactPhone, app.rnc, app.address, JSON.stringify(app.social), app.history, app.referenceName, app.referenceContact, app.referenceKind, JSON.stringify(app.moreReferences), now, id),
+      .bind(app.contactName, app.contactPhone, app.rnc, app.address, app.instagram, JSON.stringify(app.social), app.history, app.referenceName, app.referenceContact, app.referenceKind, JSON.stringify(app.moreReferences), now, id),
   ]);
   return c.json({ shelter: { id, status: 'pending' } });
 });

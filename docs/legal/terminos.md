@@ -1,6 +1,6 @@
 # Términos de uso de Patiamor
 
-**Última actualización:** 24 de diciembre de 2026
+**Última actualización:** 25 de diciembre de 2026
 
 Estos términos explican las reglas para usar Patiamor (patiamor.com). Al crear una cuenta o usar Patiamor, los aceptas. Si no estás de acuerdo, no uses Patiamor. Sobre cómo tratamos tus datos, lee la [Política de privacidad](./privacidad.md).
 
@@ -27,7 +27,7 @@ Patiamor es una plataforma gratuita que ayuda a que perros y gatos que buscan fa
 
 ## Animales que vienen de Instagram
 
-Muchos refugios no quieren publicar dos veces. Por eso, si un refugio nos da permiso, Patiamor lee sus publicaciones públicas de Instagram y muestra los animales que ofrece en adopción.
+Muchos refugios no quieren publicar dos veces. Por eso, si un refugio nos da permiso, Patiamor lee sus publicaciones públicas de Instagram y muestra los animales que ofrece en adopción. Si manejas un refugio, nos lo das al registrarlo con su Instagram o al reclamar su página, y puedes quitarlo cuando quieras desde el portal.
 
 - Cada animal muestra el nombre del refugio y un enlace a la publicación original.
 - También hay páginas de refugios que no se han registrado, hechas con información pública: nombre, zona, una frase sobre lo que hacen, sitio web e Instagram. Están marcadas «sin reclamar»: no están verificadas, y Patiamor no habla en nombre del refugio.
@@ -35,7 +35,7 @@ Muchos refugios no quieren publicar dos veces. Por eso, si un refugio nos da per
 - La información sale del texto y de las fotos de la publicación, leídos por un programa. Puede estar desactualizada o mal, y la salud de un animal que la publicación no menciona queda «sin confirmar». Confirma todo con el refugio antes de decidir. Si ves un error, usa «Reportar esta publicación» o escríbenos, y lo corregimos o lo quitamos.
 - Las fotos y los textos siguen siendo del refugio. Si prefiere no estar en Patiamor, nos escribe y quitamos su página con sus animales y sus fotos.
 - Instagram y Meta no son socios de Patiamor ni nos respaldan.
-- Si manejas ese refugio, puedes **reclamar su página** con un código en la biografía de su Instagram, o dejándonos tus datos para que una persona del equipo lo revise. Al reclamarla afirmas que de verdad lo manejas. Si lo aprobamos, pasas a ser quien lo maneja, y desde ahí valen las reglas de abajo para quien publica. Si la reclamaste con un código, las cuentas para donaciones que añadas no se ven hasta que una persona del equipo las confirma con el refugio. Podemos negar un reclamo que no podamos confirmar.
+- Si manejas ese refugio, puedes **reclamar su página** con un código en la biografía de su Instagram, o dejándonos tus datos para que una persona del equipo lo revise. Al reclamarla afirmas que de verdad lo manejas y nos das permiso para leer lo que publica en Instagram. Si lo aprobamos, pasas a ser quien lo maneja, y desde ahí valen las reglas de abajo para quien publica. Si la reclamaste con un código, las cuentas para donaciones que añadas no se ven hasta que una persona del equipo las confirma con el refugio. Podemos negar un reclamo que no podamos confirmar.
 
 ## Si publicas animales (refugios, rescatistas y particulares)
 
@@ -48,7 +48,7 @@ Para publicar a mano, tu refugio tiene que ser aprobado y verificado por el equi
 - Mantener al día el estado de tus animales, marcando «En proceso», «Se fue a casa» o «Retirado» cuando corresponda, y responder a las solicitudes en un tiempo razonable.
 - Usar los datos de los adoptantes solo para la adopción por la que te escribieron, y no compartirlos con nadie más.
 
-Al subir fotos y textos, nos das permiso para mostrarlos en Patiamor y en los enlaces que se compartan de tus animales, mientras estén publicados y después, como registro de su adopción. El contenido sigue siendo tuyo.
+Al subir fotos y textos, nos das permiso para mostrarlos en Patiamor y en los enlaces que se compartan de tus animales, mientras estén publicados y después, como registro de su adopción. Lo mismo vale para las fotos y los textos de los animales que salen de tu Instagram. El contenido sigue siendo tuyo.
 
 ## Lo que nadie puede hacer en Patiamor
 

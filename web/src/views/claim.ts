@@ -101,7 +101,7 @@ export function renderClaim(box: HTMLElement, shelter: ShelterPage, onApproved: 
         : claim?.status === 'review'
           ? html`<p role="status">${t('shelter.claim.reviewingBody', { email: state.user?.email ?? '', name: shelter.name })}</p>`
           : open && e.form
-            ? reviewForm(shelter.name, e)
+            ? reviewForm(shelter.name, handle, e)
             : open
               ? codeSteps(open, shelter, handle, e)
               : html`${claim?.status === 'declined' && claim.note ? html`<p class="portal-card__reason"><strong>${t('portal.reason')}:</strong> ${claim.note}</p>` : ''}
@@ -205,6 +205,7 @@ function codeSteps(claim: Claim, shelter: ShelterPage, handle: string | null, e:
       <li>${t('shelter.claim.step2')}</li>
       <li>${t('shelter.claim.step3')}</li>
     </ol>
+    ${readingNote(handle)}
     ${e.message ? html`<p class="portal-card__reason" role="alert">${e.message}</p>` : ''}
     <div class="claim__actions">
       <button class="button button--primary" type="button" data-check ${e.busy ? 'disabled' : ''}>${icon(Check, 18)}${t(e.busy ? 'shelter.claim.checking' : 'shelter.claim.done')}</button>
@@ -212,7 +213,10 @@ function codeSteps(claim: Claim, shelter: ShelterPage, handle: string | null, e:
     </div>`;
 }
 
-function reviewForm(name: string, e: Entry): Raw {
+/** Claiming the page is also the yes to reading its Instagram, so it's said right before. */
+const readingNote = (handle: string | null) => (handle ? html`<p>${t('shelter.claim.reading', { handle })}</p>` : '');
+
+function reviewForm(name: string, handle: string | null, e: Entry): Raw {
   return html`
     <p>${t('shelter.claim.reviewLede')}</p>
     <form class="claim__form" data-review novalidate>
@@ -226,6 +230,7 @@ function reviewForm(name: string, e: Entry): Raw {
         <textarea class="field__input field__input--area" name="about" rows="4" maxlength="1000" aria-describedby="claim-about-hint">${e.about}</textarea>
         <span class="field__hint" id="claim-about-hint">${t('shelter.claim.aboutHint')}</span>
       </label>
+      ${readingNote(handle)}
       <label class="consent"><input type="checkbox" name="consent" /><span>${t('shelter.claim.consent', { name })}</span></label>
       <p class="form-error" role="alert" data-error hidden></p>
       <div class="claim__actions">

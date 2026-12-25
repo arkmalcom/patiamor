@@ -132,6 +132,8 @@ export interface ShelterApplication {
   contactPhone: string;
   rnc: string | null;
   address: string;
+  /** The account it gave to have its animals read from. */
+  instagram: string | null;
   social: string[];
   history: string;
   /** The first is required; up to two more. */
@@ -148,6 +150,7 @@ export interface ShelterForm {
   publicPhone: string;
   email: string;
   website: string;
+  instagram: string;
   contactName: string;
   contactPhone: string;
   rnc: string;

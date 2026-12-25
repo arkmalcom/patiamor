@@ -44,6 +44,10 @@ export async function approveClaim(env: Env, claim: ClaimRow, decidedBy: string 
     db.prepare("UPDATE shelter_claims SET status = 'approved', decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?").bind(decidedBy, now, note, claim.id),
     db.prepare("INSERT OR IGNORE INTO shelter_members (shelter_id, user_id, role) VALUES (?, ?, 'owner')").bind(claim.shelter_id, claim.user_id),
     db.prepare('UPDATE users SET shelter_owner_at = coalesce(shelter_owner_at, ?) WHERE id = ?').bind(now, claim.user_id),
+    // Claiming the page is the shelter's yes to reading its Instagram, and the page says so before they do it.
+    db
+      .prepare("UPDATE shelter_feeds SET status = 'active', added_by = ?1, note = (SELECT coalesce(name, email) FROM users WHERE id = ?1) || ', al reclamar la página (' || ?2 || ').' WHERE shelter_id = ?3 AND status = 'no_permission'")
+      .bind(claim.user_id, now.slice(0, 10), claim.shelter_id),
     db.prepare("UPDATE shelter_claims SET status = 'declined', decision_note = 'Otra persona ya reclamó este refugio.', decided_at = ? WHERE shelter_id = ? AND id != ? AND status IN ('open', 'review')").bind(now, claim.shelter_id, claim.id),
   ]);
   forgetCatalogVersion(); // its page reads as theirs at once

@@ -61,11 +61,12 @@ export type ShelterDecision = 'verified' | 'rejected' | 'suspended';
 /** Also told to a suspended shelter's owners: their review request was read and the suspension stays. */
 type ShelterOutcome = ShelterDecision | 'kept';
 
-function renderShelterDecision(o: { shelter: string; decision: ShelterOutcome; reason: string | null; portalUrl: string }): Message {
+/** `reads`: its Instagram is read, so its animals come out by themselves. */
+function renderShelterDecision(o: { shelter: string; decision: ShelterOutcome; reason: string | null; reads?: boolean; portalUrl: string }): Message {
   const copy = {
     verified: {
       subject: `${o.shelter} ya está verificado en ${BRAND.name}`,
-      lede: `¡Listo! Verificamos a ${o.shelter}. Ya puedes publicar a tus animales y aparecerán con el sello de refugio verificado.`,
+      lede: `¡Listo! Verificamos a ${o.shelter}. ${o.reads ? 'Los animales que ofreces en Instagram irán saliendo solos, con el sello de refugio verificado, y en el portal puedes corregirlos o añadir otros.' : 'Ya puedes publicar a tus animales y aparecerán con el sello de refugio verificado.'}`,
     },
     rejected: {
       subject: `Tu solicitud para ${o.shelter} necesita cambios`,
@@ -207,7 +208,7 @@ function renderClaimDecision(o: { shelter: string; decision: BulkDecision; note:
   const copy = {
     approved: {
       subject: `Ya puedes gestionar ${o.shelter} en ${BRAND.name}`,
-      lede: `¡Listo! Revisamos tu solicitud y ${o.shelter} ya es tuyo: puedes cuidar su página, sus animales y sus solicitudes desde el portal.`,
+      lede: `¡Listo! Revisamos tu solicitud y ${o.shelter} ya es tuyo. Los animales que ofreces en Instagram irán saliendo solos, y desde el portal cuidas su página, sus animales y sus solicitudes.`,
       cta: 'Ir al portal',
     },
     declined: {
@@ -408,7 +409,7 @@ export const sendSignInEmail = (env: Env, to: string, code: string, link: string
 export const sendRequestSentEmail = (env: Env, to: string, o: { pet: string; lister: string; listUrl: string; foster?: boolean }) =>
   send(env, 'request_sent', to, renderRequestSent(o), `pet=${o.pet} lister=${o.lister}`);
 
-export const sendShelterDecisionEmail = (env: Env, to: string, o: { shelter: string; decision: ShelterOutcome; reason: string | null; portalUrl: string }) =>
+export const sendShelterDecisionEmail = (env: Env, to: string, o: { shelter: string; decision: ShelterOutcome; reason: string | null; reads?: boolean; portalUrl: string }) =>
   send(env, 'shelter_decision', to, renderShelterDecision(o), `shelter=${o.shelter} decision=${o.decision}`);
 
 export const sendBulkAdminEmail = (env: Env, to: string, o: { who: string; animals: number; species: string; adminUrl: string }) =>
