@@ -1,7 +1,7 @@
 import { FeedError, type FeedPage, type FeedPost, type ReadFeed } from './source';
 
 // The only file that knows about Meta: reads a shelter's public posts through the Graph API's Business
-// Discovery, asked by the project's own professional account (Facebook Login flavour). Never scraping.
+// Discovery, asked by the project's own professional account (Unified or Facebook Login: same host). Never scraping.
 // The token goes in a header, never in the URL, and is never logged.
 
 const GRAPH = 'https://graph.facebook.com/v26.0';

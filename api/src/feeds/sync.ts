@@ -7,7 +7,7 @@ import { makeImage, type Made } from './images';
 import { judge, nameFor, placeFor, storyFrom } from './listing';
 import { readInstagram } from './instagram';
 import { AllowanceSpent, readPost, type Reading } from './read';
-import { readSample } from './sample';
+import { readSample, SAMPLE_HANDLES } from './sample';
 import { FeedError, type FeedPage, type FeedPost, type ReadFeed } from './source';
 
 // The feeds' work (docs/aggregator.md, "How it works"). index.ts runs `feedStep` every 5 minutes, and each run does
@@ -45,10 +45,12 @@ export interface Deps {
 }
 export const realDeps: Deps = { read: readPost, image: makeImage, wordsOn, cleanPhotos, judge, nameFor, storyFrom, placeFor };
 
-/** Where posts come from: Instagram with a token; otherwise the made-up feed, except in production, which reads nothing. */
+/** Where posts come from: Instagram with a token; otherwise the made-up feed, except in production, which reads nothing.
+ *  Outside production the sample accounts keep the made-up feed even with a token: Instagram doesn't have them. */
 export function feedSource(env: Env): ReadFeed | null {
-  if (env.INSTAGRAM_USER_ID && env.INSTAGRAM_TOKEN) return readInstagram;
-  return env.ENVIRONMENT === 'production' ? null : readSample;
+  const token = env.INSTAGRAM_USER_ID && env.INSTAGRAM_TOKEN;
+  if (env.ENVIRONMENT === 'production') return token ? readInstagram : null;
+  return token ? (e, handle, o) => (SAMPLE_HANDLES.includes(handle) ? readSample : readInstagram)(e, handle, o) : readSample;
 }
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();

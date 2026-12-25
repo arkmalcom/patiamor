@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { forgetCatalogVersion } from '../src/cache';
 import { exports } from 'cloudflare:workers';
-import { checkFeed, feedStep, readWaiting, READS_PER_DAY, stopReading, takeDownStale } from '../src/feeds/sync';
+import { checkFeed, feedSource, feedStep, readWaiting, READS_PER_DAY, stopReading, takeDownStale } from '../src/feeds/sync';
 import { readInstagram } from '../src/feeds/instagram';
 import { makeImage, type Made } from '../src/feeds/images';
 import { FeedError, type ReadFeed } from '../src/feeds/source';
@@ -397,6 +397,25 @@ describe('which feeds are read', () => {
   it('production without a token reads nothing and does not touch the database', async () => {
     const dead = { prepare: () => { throw new Error('touched D1'); }, batch: () => { throw new Error('touched D1'); } };
     expect(await feedStep({ DB: dead, ENVIRONMENT: 'production' } as never)).toBe('off');
+  });
+
+  it('with a token, staging reads Instagram but the sample accounts keep their made-up feed; production has no samples', async () => {
+    const asked: string[] = [];
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      asked.push(/username\(([^)]+)\)/.exec(new URL(String(url)).searchParams.get('fields')!)![1]);
+      return new Response(JSON.stringify({ business_discovery: { username: 'x.y', media: { data: [] } } }));
+    });
+    const token = { ...env, INSTAGRAM_USER_ID: '1', INSTAGRAM_TOKEN: 't' };
+    try {
+      expect((await feedSource(token)!(token, 'huellas.sol.ejemplo')).posts.length).toBeGreaterThan(0);
+      expect(asked).toEqual([]);
+      await feedSource(token)!(token, 'x.y');
+      const production = { ...token, ENVIRONMENT: 'production' };
+      await feedSource(production)!(production, 'huellas.sol.ejemplo');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(asked).toEqual(['x.y', 'huellas.sol.ejemplo']);
   });
 
   it('checks the feed that has waited longest, and not again within six hours', async () => {

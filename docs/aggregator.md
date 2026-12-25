@@ -156,13 +156,13 @@ The answers here that are the same for everyone are cached per catalogue version
 
 Code: `api/src/feeds/`. `read.ts` (what a post says) and `listing.ts` (what its listing gets) know nothing about Instagram or the database, so the source of the posts can change without touching them.
 
-Bindings `AI` and `IMAGES`; cron `*/5 * * * *` besides the morning one (4 of the free plan's 5). Secrets `INSTAGRAM_USER_ID` and `INSTAGRAM_TOKEN`, set by the owner. Without them production reads nothing. Anywhere else the app reads a made-up feed (`api/src/feeds/sample.ts`), so the whole path can be tried before Instagram is connected.
+Bindings `AI` and `IMAGES`; cron `*/5 * * * *` besides the morning one (4 of the free plan's 5). Secrets `INSTAGRAM_USER_ID` and `INSTAGRAM_TOKEN`, set by the owner. Without them production reads nothing. Anywhere else the app reads a made-up feed (`api/src/feeds/sample.ts`), so the whole path can be tried before Instagram is connected; with a token, only the sample accounts keep it.
 
 ## Before production
 
 Meta's Developer Policies (section 6, read 2026-12-24) say not to use the Instagram Platform "to simply display User Content, import or backup content" without its prior permission, and the Platform Terms (2.c) ask for the rights to anything shown. So, before real shelters are read in production, the owner needs:
 
-1. an Instagram professional account for the project, linked to a Facebook page, and a Meta app with its token;
+1. an Instagram professional account for the project (@patiamorrd), and a Meta app owned by its business portfolio, with a token from "API setup with Unified login" (no Facebook page needed; it doesn't expire by default);
 2. Meta's approval for this use (App Review);
 3. each shelter's yes. The app already refuses to read an account without one, so shelters can be added one by one as they answer.
 
