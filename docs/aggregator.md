@@ -87,8 +87,8 @@ Admins act as a **maintainer** of unclaimed shelters (`roleIn`), so the normal l
 1. On the shelter's page: "¿Es tu refugio? Reclámalo". Sign in.
 2. The app gives a code (`PA-` and five letters or digits, valid 7 days) to put in the Instagram bio for a moment.
 3. "Ya lo puse": the API reads the bio, and asks Instagram for nothing else. If the code is there, the person becomes the owner, the shelter becomes `verified`, and admins are told by email. In-app requests and the rest switch on, except the bank accounts: whoever gets into an Instagram account for a minute could put a code there.
-4. The bank accounts they add stay hidden, and their help cases can't be published, until an admin has checked two things with the shelter, some way that doesn't come from the app: that the person is on its team, and that the accounts are its own. After that they show, and later changes need nobody's OK, as with any verified shelter.
-5. If they can't change the bio, or Instagram can't be read right now, they send a phone and a few words instead and an admin decides. That approval covers the accounts too.
+4. The bank accounts they add stay hidden, and their help cases can't be published, until an admin has confirmed three things: that we have seen its rescue work, that the person is on its team, and that the accounts are its own. The last two are asked of the shelter some way that doesn't come from the app. After that they show, and later changes need nobody's OK, as with any verified shelter.
+5. If they can't change the bio, or Instagram can't be read right now, they send a phone and a few words instead and an admin decides. That approval covers the accounts too, so the admin first confirms that we have seen its rescue work and that the person is on its team.
 
 Limits: 10 checks a day per claim, and 100 a day for the whole app (both `too_many_checks`); 3 claims per person in 90 days; open claims count towards the most shelters a person can own (`too_many_shelters`).
 
@@ -169,5 +169,7 @@ Meta's Developer Policies (section 6, read 2026-12-24) say not to use the Instag
 ## Not now
 
 Facebook pages (a separate Meta permission), shelters tagging the project's account to add a post, one listing per animal in a litter post.
+
+Requests for help. A post that asks for money for an animal is dropped, even a verified shelter's (owner decision, 2026-12-25). The shelter writes, publishes and closes each help case itself, so nobody is asked to pay for a surgery that's been done or an animal that died.
 
 Stories. The way we read an account (Business Discovery) returns its posts and nothing else: Meta gives an account's stories only to an app that same account has connected, after a review by Meta, and they last 24 hours ([stories](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/stories), [media](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media)). If a shelter announces its animals only there, the way in would be a screenshot uploaded from the portal and read like any flyer.

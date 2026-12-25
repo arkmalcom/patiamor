@@ -184,13 +184,13 @@ function renderClaimAdmin(o: { who: string; shelter: string; how: ClaimNews; adm
     review: {
       subject: `Solicitud para reclamar un refugio: ${o.shelter}`,
       lede: `${o.who} pide reclamar «${o.shelter}» y no pudo usar el código en Instagram.`,
-      more: 'Lee lo que escribió, llámalo si hace falta, y decide si el refugio es suyo.',
+      more: 'Al aprobar la solicitud, el refugio puede publicar animales y pedir donaciones enseguida. Lee lo que escribió, llama si hace falta y confirma dos cosas: que hemos visto su trabajo de rescate y que esta persona es de su equipo.',
       cta: 'Revisar la solicitud',
     },
     accounts: {
       subject: `Cuentas de banco por confirmar: ${o.shelter}`,
       lede: `${o.who} añadió las cuentas de banco de «${o.shelter}».`,
-      more: 'Reclamó la página con un código, así que nadie las ve todavía. Contacta al refugio por una vía que no venga de la app, confirma que esta persona es de su equipo y que las cuentas son suyas, y muéstralas desde el portal de administración.',
+      more: 'Reclamó la página con un código, así que nadie las ve todavía. Antes de mostrarlas desde el portal de administración, confirma tres cosas: que hemos visto su trabajo de rescate, que esta persona es de su equipo y que las cuentas son suyas. Pregúntale al refugio por una vía que no venga de la app.',
       cta: 'Ver las cuentas',
     },
   }[o.how];

@@ -53,6 +53,8 @@ The app uses real paths (/mascota/<id>, /lista…), not hash routes. `assets.not
 
 The edge rule (PAT-30) is the layer that stops floods before they count against the request quota, and it needs patiamor.com.
 
+Bot Fight Mode is on for patiamor.com (seen 2026-12-25). It answers 403 to machines in data centers, so the production smoke test in GitHub fails even when the deploy is fine: check the site from here before thinking of a rollback. It could also stop Meta's servers from fetching a picture there. It's all or nothing on the free plan (no exceptions by rule), and staging's workers.dev address isn't behind it.
+
 Pet photos live in R2, bound as `PHOTOS`. Staging uses `patiamor-photos-staging`, created 2026-10-13. Production uses `patiamor-photos`, which doesn't exist yet: creating it is a production resource, so ask first, and do it before the first production deploy. Both CI tokens have R2 read/write. Upload safeguards are documented in `api/src/photos.ts`.
 
 Work happens on feature branches, which open PRs into `main`. GitHub Actions (`.github/workflows/`) do the deploys:
