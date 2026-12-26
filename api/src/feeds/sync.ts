@@ -68,12 +68,12 @@ export async function feedStep(env: Env, deps: Deps = realDeps): Promise<string>
   if (!source) return 'off'; // production without a token: nothing is read, and D1 isn't touched
   if (await readWaiting(env, 1, deps)) return 'read';
   const { results } = await env.DB.prepare(
-    `SELECT f.shelter_id, f.handle, f.checked_at FROM shelter_feeds f JOIN shelters s ON s.id = f.shelter_id
+    `SELECT f.shelter_id, f.handle, f.second_handle, f.checked_at FROM shelter_feeds f JOIN shelters s ON s.id = f.shelter_id
       WHERE f.status = 'active' AND s.status IN ('unclaimed', 'verified') AND (f.checked_at IS NULL OR f.checked_at < ?)
       ORDER BY f.checked_at IS NOT NULL, f.checked_at LIMIT 1`,
   )
     .bind(isoIn(-CHECK_EVERY_MS))
-    .all<{ shelter_id: string; handle: string; checked_at: string | null }>();
+    .all<Feed>();
   if (!results[0]) return 'idle';
   await checkFeed(env, results[0], source).catch((err) => console.error('feed check failed', results[0].shelter_id, String(err)));
   return 'checked';
@@ -81,27 +81,35 @@ export async function feedStep(env: Env, deps: Deps = realDeps): Promise<string>
 
 // ---------- Checking a feed ----------
 
-/** Reads the account's newest posts and brings feed_posts up to date: new posts wait to be read, edited captions are
- *  read again, posts that are gone take their animals down. Returns how many new posts it found. */
-export async function checkFeed(env: Env, feed: { shelter_id: string; handle: string; checked_at: string | null }, source: ReadFeed): Promise<number> {
-  const db = env.DB;
-  const claimed = await db.prepare("UPDATE shelter_feeds SET checked_at = ? WHERE shelter_id = ? AND status = 'active' AND checked_at IS ? RETURNING shelter_id").bind(nowIso(), feed.shelter_id, feed.checked_at).all();
+type Feed = { shelter_id: string; handle: string; second_handle: string | null; checked_at: string | null };
+
+/** Checks a shelter's account, then its second one if it has it. Returns how many new posts it found. */
+export async function checkFeed(env: Env, feed: Feed, source: ReadFeed): Promise<number> {
+  const claimed = await env.DB.prepare("UPDATE shelter_feeds SET checked_at = ? WHERE shelter_id = ? AND status = 'active' AND checked_at IS ? RETURNING shelter_id").bind(nowIso(), feed.shelter_id, feed.checked_at).all();
   if (!claimed.results.length) return 0; // someone else is checking it, or it's no longer read
+  const found = await checkAccount(env, feed, feed.handle, null, source);
+  return found + (feed.second_handle ? await checkAccount(env, feed, feed.second_handle, feed.second_handle, source) : 0);
+}
+
+/** Reads an account's newest posts and brings feed_posts up to date: new posts wait to be read, edited captions are
+ *  read again, posts that are gone take their animals down. `account` is how its posts are marked: null for the first. */
+async function checkAccount(env: Env, feed: Feed, handle: string, account: string | null, source: ReadFeed): Promise<number> {
+  const db = env.DB;
   const horizon = isoIn(-FIRST_DAYS * DAY);
-  // A feed that has never kept a post gets the long first look, even if an earlier check failed (checked_at is set then).
+  // An account that has never kept a post gets the long first look, even if an earlier check failed (checked_at is set then).
   // So does one whose reading starts again: stopping forgot posts and cleared checked_at.
   const kept = await db
-    .prepare("SELECT count(*) AS n, min(CASE WHEN state IN ('published', 'review') THEN posted_at END) AS listed FROM feed_posts WHERE shelter_id = ?")
-    .bind(feed.shelter_id)
+    .prepare("SELECT count(*) AS n, min(CASE WHEN state IN ('published', 'review') THEN posted_at END) AS listed FROM feed_posts WHERE shelter_id = ? AND account IS ?")
+    .bind(feed.shelter_id, account)
     .first<{ n: number; listed: string | null }>();
   const until = kept?.n && feed.checked_at ? (kept.listed ?? nowIso()) : horizon;
   const seen: FeedPost[] = [];
-  let account: FeedPage['account'] | null = null;
+  let profile: FeedPage['account'] | null = null;
   let after: string | null = null;
   try {
     for (let page = 0; page < PAGES; page++) {
-      const got: Awaited<ReturnType<ReadFeed>> = await source(env, feed.handle, { after });
-      account ??= got.account;
+      const got: Awaited<ReturnType<ReadFeed>> = await source(env, handle, { after });
+      profile ??= got.account;
       seen.push(...got.posts);
       after = got.next;
       if (!after || got.posts.some((p) => p.postedAt <= until)) break;
@@ -113,8 +121,8 @@ export async function checkFeed(env: Env, feed: { shelter_id: string; handle: st
   // Posts older than the oldest one we saw can't be told apart from "not in this page", so only newer ones can be gone.
   const from = after && seen.length ? seen.reduce((a, p) => (p.postedAt < a ? p.postedAt : a), seen[0].postedAt) : '';
   const { results: known } = await db
-    .prepare("SELECT id, caption_hash, state, pet_id, missing_at FROM feed_posts WHERE shelter_id = ? AND posted_at >= ?")
-    .bind(feed.shelter_id, from)
+    .prepare("SELECT id, caption_hash, state, pet_id, missing_at FROM feed_posts WHERE shelter_id = ? AND account IS ? AND posted_at >= ?")
+    .bind(feed.shelter_id, account, from)
     .all<{ id: string; caption_hash: string; state: string; pet_id: string | null; missing_at: string | null }>();
   const byId = new Map(known.map((k) => [k.id, k]));
   // Below, captions and photo links are only kept while the feed is still read: it may have stopped meanwhile.
@@ -148,11 +156,11 @@ export async function checkFeed(env: Env, feed: { shelter_id: string; handle: st
     inserts.push(
       db
         .prepare(
-          `INSERT OR IGNORE INTO feed_posts (id, shelter_id, url, posted_at, caption, caption_hash, media, state, reason)
-           SELECT value ->> '$.id', f.shelter_id, value ->> '$.url', value ->> '$.at', value ->> '$.caption', value ->> '$.hash', value ->> '$.media', value ->> '$.state', value ->> '$.reason'
+          `INSERT OR IGNORE INTO feed_posts (id, shelter_id, account, url, posted_at, caption, caption_hash, media, state, reason)
+           SELECT value ->> '$.id', f.shelter_id, ?, value ->> '$.url', value ->> '$.at', value ->> '$.caption', value ->> '$.hash', value ->> '$.media', value ->> '$.state', value ->> '$.reason'
              FROM json_each(?) JOIN shelter_feeds f ON f.shelter_id = ? AND f.status = 'active'`,
         )
-        .bind(JSON.stringify(fresh.slice(i, i + 25)), feed.shelter_id),
+        .bind(account, JSON.stringify(fresh.slice(i, i + 25)), feed.shelter_id),
     );
   const ids = new Set(seen.map((p) => p.id));
   // An empty page is more likely a hiccup than an account that deleted everything.
@@ -173,8 +181,8 @@ export async function checkFeed(env: Env, feed: { shelter_id: string; handle: st
   ]);
   if (gone.length) await postsGone(env, gone);
   // An unclaimed page that says nothing about the shelter takes it from the account (its bio without phones or links).
-  const about = storyFrom(account?.bio ?? '').slice(0, 600) || null;
-  const website = webLinks([account?.website])[0] ?? null;
+  const about = storyFrom(profile?.bio ?? '').slice(0, 600) || null;
+  const website = webLinks([profile?.website])[0] ?? null;
   await db
     .prepare(
       `UPDATE shelters SET description = coalesce(description, ?1), website = coalesce(website, ?2), updated_at = ?3

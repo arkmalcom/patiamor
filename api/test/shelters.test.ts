@@ -132,6 +132,8 @@ describe('registering a shelter', () => {
       expect((await api(`/api/portal/shelters/${mine}/application`, { method: 'PUT', body: { ...application(), instagram: 'ya.tiene.pagina' }, cookie: u.cookie })).json.error).toBe('instagram_taken');
       const forOwner = (instagram: string) => api('/api/admin/shelters', { method: 'POST', cookie: admin.cookie, body: { ...application(), ownerEmail: 'duena@refugio.do', instagram } });
       expect((await forOwner('ya.tiene.pagina')).json.error).toBe('instagram_taken');
+      await env.DB.prepare("UPDATE shelter_feeds SET second_handle = 'sus.adopciones.ejemplo' WHERE shelter_id = ?").bind(s.id).run();
+      expect((await register(u.cookie, { instagram: '@Sus.Adopciones.Ejemplo' })).json.error).toBe('instagram_taken'); // nor its second account
       expect(await feedOf(s.id)).toMatchObject({ status: 'no_permission' }); // and nobody else's form changes that page
       // Registered by an admin it's verified at once, so it's read from then on.
       expect(await feedOf((await forOwner('casa.nueva')).json.shelter.id)).toMatchObject({ handle: 'casa.nueva', status: 'active', note: expect.stringContaining('María Rodríguez, al registrar el refugio con el equipo (') });

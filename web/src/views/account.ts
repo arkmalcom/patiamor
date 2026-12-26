@@ -1,10 +1,11 @@
-import { Globe, LogOut, Scale } from 'lucide';
+import { Globe, LogOut, Scale, ShieldCheck } from 'lucide';
 import { api } from '../api';
 import { html, icon, mount } from '../dom';
 import { t } from '../i18n';
 import { setUser, state } from '../store';
 import { renderAuth } from '../ui/auth';
 import { legalLinks } from '../ui/legal-links';
+import { menuRow } from '../ui/menu';
 import { toast } from '../ui/toast';
 import { DEMO } from '../data';
 
@@ -23,6 +24,7 @@ export function renderAccount(root: HTMLElement) {
                 <button class="button button--outline" type="button" data-signout>${icon(LogOut, 18)}${t('account.signOut')}</button>`
             : html`<p>${t('account.signedOut')}</p><div class="account__auth" data-auth></div>`}
         </div>
+        ${user?.isAdmin ? html`<ul class="menu menu--card">${menuRow(ShieldCheck, t('admin.title'), { href: '/refugio/admin' })}</ul>` : ''}
         <section class="account__block" aria-labelledby="account-shelter">
           <h2 class="section-title" id="account-shelter">${t('account.shelterTitle')}</h2>
           <p>${t('account.shelterBody')}</p>

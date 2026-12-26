@@ -179,6 +179,8 @@ describe('the admin console for feeds', () => {
     expect(made.status).toBe(201);
     expect(made.json.feed).toMatchObject({ handle: 'sin.permiso.ejemplo', name: 'Casa Sin Permiso', shelterStatus: 'unclaimed', status: 'no_permission', checkedAt: null });
     expect((await add({ handle: '@sin.permiso.ejemplo', name: 'Otra vez', placeId: PLACE })).json).toEqual({ error: 'already_added' });
+    await env.DB.prepare("UPDATE shelter_feeds SET second_handle = 'sin.permiso.2.ejemplo' WHERE handle = 'sin.permiso.ejemplo'").run();
+    expect((await add({ handle: '@sin.permiso.2.ejemplo', name: 'Otra vez', placeId: PLACE })).json).toEqual({ error: 'already_added' });
 
     const { shelterId: id, slug } = made.json.feed;
     expect((await api(`/api/shelters/${slug}`)).json).toMatchObject({ shelter: { status: 'unclaimed', instagram: 'sin.permiso.ejemplo', checkedAt: null }, pets: [] });

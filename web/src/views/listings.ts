@@ -12,7 +12,7 @@ import { back } from '../ui/menu';
 import { closeSheet, openSheet } from '../ui/sheet';
 import { toast } from '../ui/toast';
 import { here, navigate } from '../nav';
-import { safeUrl } from '../ui/external';
+import { accountNames, safeUrl } from '../ui/external';
 
 // A shelter's animals in the portal (PAT-8): the list at /refugio/<id>/animales, and the form at
 // …/animales/nuevo or …/animales/<petId>. Any shelter that isn't suspended can prepare drafts; verified
@@ -182,7 +182,7 @@ const feedHint = (f: Feed) =>
 /** The switch for reading the shelter's own Instagram: on is its permission; off keeps the animals already published. */
 const feedToggle = (f: Feed): Raw => html`
   <div class="feed-toggle">
-    <label class="check"><input type="checkbox" data-feed ${f.status === 'active' ? 'checked' : ''} /><span>${t('feed.portal.label', { handle: f.handle })}</span></label>
+    <label class="check"><input type="checkbox" data-feed ${f.status === 'active' ? 'checked' : ''} /><span>${t('feed.portal.label', { handle: accountNames(f) })}</span></label>
     <p class="muted" data-feed-hint>${feedHint(f)}</p>
   </div>`;
 

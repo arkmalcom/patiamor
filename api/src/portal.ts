@@ -266,7 +266,7 @@ portal.post('/shelters', async (c) => {
 /** Whether another page already has that Instagram: one that its shelter can claim, another shelter's, or that of one
  *  that asked to leave. */
 export const instagramTaken = async (db: D1Database, handle: string | null, except = '') =>
-  !!handle && !!(await db.prepare('SELECT 1 FROM shelter_feeds WHERE handle = ? AND shelter_id != ?').bind(handle, except).first());
+  !!handle && !!(await db.prepare('SELECT 1 FROM shelter_feeds WHERE (handle = ?1 OR second_handle = ?1) AND shelter_id != ?2').bind(handle, except).first());
 
 /** Registering with its Instagram is the shelter's yes to reading it, and the form says so (docs/aggregator.md). It
  *  counts from the day the shelter is verified. One that has its account here already keeps it as it is: its owner may
