@@ -1,6 +1,6 @@
 # Patiamor Privacy Policy
 
-**Last updated:** December 24, 2026
+**Last updated:** December 25, 2026
 
 This is an English translation of our Spanish privacy policy, which is the original. If the two ever differ, the Spanish version applies.
 
@@ -55,13 +55,13 @@ We don't share your data with anyone else, and we never sell it.
 
 ## Shelter and animal data
 
-Animal listings (photos, story, health, compatibility, area) are public: that is what they are for. For a shelter we show its name and its area; for one that hasn't registered, also one sentence about what it does, its website and a link to its Instagram. If a verified shelter adds donation accounts, anyone can see the bank, the number, the holder and, if it was given, the holder's ID number or RNC (Dominican tax number); if it claimed its page with a code, only after we confirm them with the shelter. Photos uploaded by shelters are cleaned before being stored: we remove the hidden data in the file, such as the GPS location. Ninety days after an animal is adopted, we delete all its photos except the main one.
+Animal listings (photos, story, health, compatibility, area) are public: that is what they are for. For a shelter we show what it put in the public part of its registration: name, area, description, visiting hours, phone number, website and Instagram. For one that hasn't registered, only its name, its area, one sentence about what it does, its website and a link to its Instagram. If a verified shelter adds donation accounts, anyone can see the bank, the number, the holder and, if it was given, the holder's ID number or RNC (Dominican tax number); if it claimed its page with a code, only after we confirm them with the shelter. Photos uploaded by shelters are cleaned before being stored: we remove the hidden data in the file, such as the GPS location. Ninety days after an animal is adopted, we delete all its photos except the main one.
 
 ## What we read from Instagram
 
 Many shelters and rescuers already post their animals on Instagram and don't want to post twice. So, if a shelter gives us permission, Patiamor reads its posts to show the animals it offers for adoption. Without its permission we don't read them or copy its photos: we only link to its account.
 
-- **Who gives permission.** The shelter tells the Patiamor team, which writes down who gave it, how and when (only the team sees this). If it has already claimed its page, it can also give or withdraw it from the portal.
+- **Who gives permission.** Whoever runs the shelter, in one of these ways: by registering it with its Instagram, by claiming its page (both say so right there), by turning it on in the portal, or by telling the Patiamor team. We keep who gave it, how and when (only the team sees this). It can be withdrawn at any time, from the portal or by writing to us.
 - **What we read and from where.** The public posts (photos, text, link and date) and the name, username, bio and website of each account with permission. We ask Instagram for them through its official API, from the project's account. We don't get into any account or copy its pages with programs. We check each one several times a day.
 - **What we copy from an adoption post.** Up to three photos (we convert them and remove the hidden data, such as the location; from a flyer we use only the part of the photo with no writing on it and, when it can't be separated, a person decides before it is shown), the shelter's words about the animal (cut to 700 letters, without hashtags, links, emails or sentences with usernames, phone numbers, bank accounts or money), the link and date of the post, and what the text says about the animal, such as its age or whether it is vaccinated. What the text doesn't say is shown as "unconfirmed": we don't make it up. All of this is already public on Instagram.
 - **What we keep from the other posts** (sales, appeals for help, lost animals, events, animals that died or were already adopted): only the link, the date, a fingerprint of the text (a code it can't be rebuilt from) and the reason they aren't an adoption. The text and the photo links are deleted once the post is read or, if a person has to review it, once that person decides. A post saying an animal was already adopted or died is only used to take it off the list.

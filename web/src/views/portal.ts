@@ -504,6 +504,7 @@ function form(root: HTMLElement, existing: { shelter: PortalShelter; application
             ${field('publicPhone', 'portal.form.publicPhone', { value: showPhone(s?.publicPhone), required: true, type: 'tel', inputmode: 'tel', auto: 'tel-national', hint: 'portal.form.publicPhoneHint' })}
             ${field('email', 'portal.form.email', { value: s?.email, type: 'email', auto: 'email' })}
             ${field('website', 'portal.form.website', { value: s?.website, type: 'url', hint: 'portal.form.websiteHint' })}
+            ${field('instagram', 'portal.form.instagram', { value: a?.instagram && `@${a.instagram}`, hint: 'portal.form.instagramHint' })}
           </fieldset>
           <fieldset class="form-section form-section--private">
             <legend class="section-title">${t('portal.form.private')}</legend>
@@ -630,6 +631,7 @@ function form(root: HTMLElement, existing: { shelter: PortalShelter; application
       publicPhone: v('publicPhone'),
       email: v('email'),
       website: v('website'),
+      instagram: v('instagram'),
       contactName: v('contactName'),
       contactPhone: v('contactPhone'),
       rnc: v('rnc'),
@@ -654,7 +656,7 @@ function form(root: HTMLElement, existing: { shelter: PortalShelter; application
       navigate('/refugio');
     } catch (err) {
       const code = err instanceof ApiError ? err.code : 'network';
-      const known = ['invalid_more_reference', 'invalid_name', 'invalid_place', 'invalid_contact', 'invalid_phone', 'invalid_public_phone', 'invalid_email', 'invalid_address', 'history_too_short', 'invalid_reference', 'rules_required', 'too_many_shelters', 'not_editable', 'too_many_today', 'queue_full', 'owner_approval_required', 'invalid_owner_email'];
+      const known = ['invalid_more_reference', 'invalid_name', 'invalid_place', 'invalid_contact', 'invalid_phone', 'invalid_public_phone', 'invalid_email', 'invalid_instagram', 'instagram_taken', 'invalid_address', 'history_too_short', 'invalid_reference', 'rules_required', 'too_many_shelters', 'not_editable', 'too_many_today', 'queue_full', 'owner_approval_required', 'invalid_owner_email'];
       error.textContent = known.includes(code) ? t(`portal.err.${code as 'invalid_name'}`) : failText(code);
       error.hidden = false;
       error.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -718,7 +720,7 @@ async function adminHub(root: HTMLElement) {
     b.disabled = true;
     try {
       const r = await api.runDigest();
-      toast(t('portal.admin.digestDone', { digests: r.digestEmails, alerts: r.alertEmails, closed: r.closedEmails }) + (r.deferred ? t('portal.admin.digestDeferred') : ''));
+      toast(t('portal.admin.digestDone', { digests: r.digestEmails, reminders: r.reminderEmails, alerts: r.alertEmails, closed: r.closedEmails }) + (r.deferred ? t('portal.admin.digestDeferred') : ''));
     } catch (err) {
       toast(failText(err));
     }
@@ -1316,6 +1318,7 @@ function adminCard(s: AdminShelter): Raw {
               ${row('portal.form.contactPhone', html`<a href="${waLink(a.contactPhone)}" target="_blank" rel="noopener">${icon(MessageCircle, 15)} ${showPhone(a.contactPhone)}</a>`)}
               ${row('portal.form.address', a.address)}
               ${row('portal.form.rnc', a.rnc)}
+              ${row('portal.form.instagram', a.instagram && html`<a href="https://instagram.com/${a.instagram}" target="_blank" rel="noopener noreferrer">@${a.instagram}</a>`)}
               ${row('portal.form.social', a.social.length ? html`${a.social.map((l) => html`<a href="${l}" target="_blank" rel="noopener noreferrer">${l.replace(/^https?:\/\//, '')}</a><br />`)}` : null)}
               ${row('portal.form.reference', html`${a.references.map((r) => html`${r.name} · ${r.contact} (${t(`portal.form.kind.${r.kind}`)})<br />`)}`)}
               ${row('portal.admin.sent', a.submittedAt ? formatDate(a.submittedAt.slice(0, 10)) : null)}`

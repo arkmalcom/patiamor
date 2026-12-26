@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { forgetCatalogVersion } from '../src/cache';
+import { unclaimed } from './feed-helpers';
 import { api, signIn } from './helpers';
 
 // Shelter registration and verification (PAT-13): who can do what, and what adopters can see.
@@ -78,6 +79,63 @@ describe('registering a shelter', () => {
     const id = (await register(u.cookie, { references: [vet, other, { ...other, name: 'Tercera' }, { ...other, name: 'Cuarta' }] })).json.shelter.id;
     const refs = (await api(`/api/portal/shelters/${id}`, { cookie: u.cookie })).json.application.references;
     expect(refs.map((r: { name: string }) => r.name)).toEqual(['Clínica Vet Centro', 'Refugio Amigo', 'Tercera']);
+  });
+
+  describe('with its Instagram', () => {
+    const feedOf = (id: string) => env.DB.prepare('SELECT handle, status, note, added_by FROM shelter_feeds WHERE shelter_id = ?').bind(id).first();
+    const verify = async (id: string) => {
+      const admin = await signIn({ admin: true });
+      return (await api(`/api/admin/shelters/${id}/decision`, { method: 'POST', body: { action: 'verify' }, cookie: admin.cookie })).json.shelter.status;
+    };
+
+    it('says yes to reading it, which starts when the shelter is verified', async () => {
+      const u = await signIn({ owner: true });
+      expect((await register(u.cookie, { instagram: 'instagram.com/p/una-publicacion' })).json.error).toBe('invalid_instagram');
+      const id = (await register(u.cookie, { instagram: ' https://www.instagram.com/Huellitas.RD/?hl=es ' })).json.shelter.id;
+      expect((await api(`/api/portal/shelters/${id}`, { cookie: u.cookie })).json.application.instagram).toBe('huellitas.rd');
+      expect(await feedOf(id)).toBeNull();
+
+      expect(await verify(id)).toBe('verified');
+      expect(await feedOf(id)).toEqual({ handle: 'huellitas.rd', status: 'active', added_by: u.id, note: expect.stringMatching(/^María Rodríguez, al registrar el refugio \(\d{4}-\d\d-\d\d\)\.$/) });
+    });
+
+    it('stays stopped when its owner stopped it, even after a suspension is lifted', async () => {
+      const u = await signIn({ owner: true });
+      const admin = await signIn({ admin: true });
+      const id = (await register(u.cookie, { instagram: 'patitas.stop' })).json.shelter.id;
+      await verify(id);
+      expect((await api(`/api/portal/shelters/${id}/feed`, { method: 'PUT', cookie: u.cookie, body: { active: false } })).json.feed.status).toBe('no_permission');
+      await api(`/api/admin/shelters/${id}/decision`, { method: 'POST', body: { action: 'suspend', reason: 'Reportes de venta' }, cookie: admin.cookie });
+      expect(await verify(id)).toBe('verified');
+      expect(await feedOf(id)).toMatchObject({ status: 'no_permission' });
+    });
+
+    it('the last form sent is the one that counts, and links given only to verify the shelter are not a yes', async () => {
+      const u = await signIn({ owner: true });
+      const send = (id: string, over: Record<string, unknown>) => api(`/api/portal/shelters/${id}/application`, { method: 'PUT', body: { ...application(), ...over }, cookie: u.cookie });
+      const one = (await register(u.cookie, { instagram: '@patitas.uno' })).json.shelter.id;
+      expect((await send(one, { instagram: '' })).status).toBe(200); // it took the account out; its private link to Instagram stays
+      await verify(one);
+      expect(await feedOf(one)).toBeNull();
+      const two = (await register(u.cookie)).json.shelter.id;
+      expect((await send(two, { instagram: 'patitas.dos' })).status).toBe(200);
+      await verify(two);
+      expect(await feedOf(two)).toMatchObject({ handle: 'patitas.dos', status: 'active' });
+    });
+
+    it('says so when that account already has a page, whoever sends the form', async () => {
+      const u = await signIn({ owner: true });
+      const admin = await signIn({ admin: true });
+      const s = await unclaimed({ handle: 'ya.tiene.pagina', feed: 'no_permission' });
+      expect(await register(u.cookie, { instagram: 'Ya.Tiene.Pagina' })).toMatchObject({ status: 409, json: { error: 'instagram_taken' } });
+      const mine = (await register(u.cookie)).json.shelter.id;
+      expect((await api(`/api/portal/shelters/${mine}/application`, { method: 'PUT', body: { ...application(), instagram: 'ya.tiene.pagina' }, cookie: u.cookie })).json.error).toBe('instagram_taken');
+      const forOwner = (instagram: string) => api('/api/admin/shelters', { method: 'POST', cookie: admin.cookie, body: { ...application(), ownerEmail: 'duena@refugio.do', instagram } });
+      expect((await forOwner('ya.tiene.pagina')).json.error).toBe('instagram_taken');
+      expect(await feedOf(s.id)).toMatchObject({ status: 'no_permission' }); // and nobody else's form changes that page
+      // Registered by an admin it's verified at once, so it's read from then on.
+      expect(await feedOf((await forOwner('casa.nueva')).json.shelter.id)).toMatchObject({ handle: 'casa.nueva', status: 'active', note: expect.stringContaining('María Rodríguez, al registrar el refugio con el equipo (') });
+    });
   });
 
   it('caps how many shelters one person can own', async () => {

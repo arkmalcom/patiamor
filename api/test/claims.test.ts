@@ -15,8 +15,8 @@ beforeEach(() => forgetCatalogVersion());
 
 describe('claiming with a code', () => {
   it('approves when the code is in the bio: the person owns the shelter, which is verified and has no application', async () => {
-    const s = await unclaimed({ handle: 'huellas.sol.ejemplo' });
-    const me = await signIn();
+    const s = await unclaimed({ handle: 'huellas.sol.ejemplo', feed: 'no_permission' });
+    const me = await signIn({ name: 'Marisol' });
     const made = await start(me.cookie, s.id);
     expect(made.status).toBe(201);
     expect(made.json.claim).toMatchObject({ shelterId: s.id, status: 'open', code: expect.stringMatching(/^PA-[A-HJKMNP-Z2-9]{5}$/) });
@@ -29,6 +29,9 @@ describe('claiming with a code', () => {
     expect(await env.DB.prepare('SELECT status, verified_at IS NOT NULL AS v FROM shelters WHERE id = ?').bind(s.id).first()).toEqual({ status: 'verified', v: 1 });
     expect(await env.DB.prepare("SELECT role FROM shelter_members WHERE shelter_id = ? AND user_id = ?").bind(s.id, me.id).first()).toEqual({ role: 'owner' });
     expect((await env.DB.prepare('SELECT shelter_owner_at FROM users WHERE id = ?').bind(me.id).first<{ shelter_owner_at: string }>())!.shelter_owner_at).not.toBeNull();
+    // Claiming it was also the yes to reading its Instagram.
+    const feed = await env.DB.prepare('SELECT status, note, added_by FROM shelter_feeds WHERE shelter_id = ?').bind(s.id).first();
+    expect(feed).toEqual({ status: 'active', note: expect.stringMatching(/^Marisol, al reclamar la página \(\d{4}-\d\d-\d\d\)\.$/), added_by: me.id });
     // The portal works without any application on file, and the owner can now do what only owners do.
     const portal = (await api(`/api/portal/shelters/${s.id}`, { cookie: me.cookie })).json;
     expect(portal.shelter).toMatchObject({ status: 'verified', role: 'owner' });

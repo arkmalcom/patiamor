@@ -21,7 +21,7 @@ const CHECK_EVERY_MS = 6 * 3_600_000;
 /** The first check of a feed reads posts this old. Later ones read back to the oldest post that still has an animal
  *  here, so an "ADOPTADA" added to it, or its deletion, is noticed. Never more pages of 25 than this. */
 const FIRST_DAYS = 60;
-const PAGES = 3;
+const PAGES = 6;
 const TRIES = 3;
 /** A post being read is left alone this long; after that its step is taken to have died. */
 const LEASE_MS = 10 * 60_000;
@@ -265,7 +265,7 @@ async function readOne(env: Env, post: Claimed, deps: Deps): Promise<'done' | 's
       else await ignore(env, post.id, verdict.do);
     } else if (verdict.do === 'publish' || verdict.do === 'review') {
       const photos = async () => (room ? photosOf(env, deps, media, first, written) : { photos: [], whole: false });
-      const story = deps.storyFrom(post.caption ?? '') || deps.storyFrom(written);
+      const story = deps.storyFrom(post.caption ?? '', written);
       await list(env, deps, post, reading, verdict.do === 'review' ? verdict.reason : null, petId, photos, says, story);
     } else await ignore(env, post.id, verdict.do === 'ignore' ? verdict.reason : 'other');
     return 'done';
@@ -336,10 +336,26 @@ async function list(env: Env, deps: Deps, post: Claimed, r: Reading, doubt: stri
         .first<{ id: string; status: string; reason: string | null }>()
     : null;
   if (same) {
-    // The same animal posted again: its listing is refreshed, not duplicated. What people edited stays.
+    // The same animal posted again: one listing, not two, and its newest post tells how it is now. What people edited
+    // stays: their changes leave updated_at later than source_at.
     const state = same.status === 'draft' ? 'review' : 'published';
     await db.batch([
-      db.prepare('UPDATE pets SET source_url = ?, source_at = ?, updated_at = max(updated_at, ?) WHERE id = ?').bind(url, post.posted_at, post.posted_at, same.id),
+      ...(doubt
+        ? []
+        : [
+            db
+              .prepare(
+                `UPDATE pets SET sex = coalesce(?, sex), birth_date = coalesce(?, birth_date), size = coalesce(?, size), energy = coalesce(?, energy),
+                   good_with_kids = coalesce(?, good_with_kids), good_with_dogs = coalesce(?, good_with_dogs), good_with_cats = coalesce(?, good_with_cats),
+                   vaccinated = max(vaccinated, ?), sterilized = max(sterilized, ?), dewormed = max(dewormed, ?), story = coalesce(?, story)
+                  WHERE id = ? AND updated_at = source_at AND source_at <= ?`,
+              )
+              .bind(
+                r.sex, r.birthDate, r.size, r.energy, tri(r.goodWith.kids), tri(r.goodWith.dogs), tri(r.goodWith.cats),
+                r.vaccinated ? 1 : 0, r.sterilized ? 1 : 0, r.dewormed ? 1 : 0, story || null, same.id, post.posted_at,
+              ),
+          ]),
+      db.prepare('UPDATE pets SET source_url = ?1, source_at = ?2, updated_at = max(updated_at, ?2) WHERE id = ?3 AND source_at <= ?2').bind(url, post.posted_at, same.id),
       db.prepare(mine).bind(state, same.reason, same.id, state, says, post.id, post.read_at),
     ]);
     return;
@@ -364,7 +380,7 @@ async function list(env: Env, deps: Deps, post: Claimed, r: Reading, doubt: stri
             WHERE EXISTS (SELECT 1 FROM feed_posts WHERE id = ? AND state = 'new' AND read_at = ?)`,
         )
         .bind(
-          petId, ctx.added_by, post.shelter_id, deps.placeFor(r.place, ctx.place_id), species, deps.nameFor(r), r.sex, r.birthDate, r.size, r.energy,
+          petId, ctx.added_by, post.shelter_id, deps.placeFor(r.place, ctx.place_id), species, deps.nameFor(r, says), r.sex, r.birthDate, r.size, r.energy,
           tri(r.goodWith.kids), tri(r.goodWith.dogs), tri(r.goodWith.cats), r.vaccinated ? 1 : 0, r.sterilized ? 1 : 0, r.dewormed ? 1 : 0,
           story, reason ? 'draft' : 'available', reason ? null : now, url, post.posted_at, now, post.posted_at,
           post.id, post.read_at,
@@ -390,7 +406,9 @@ export async function stopReading(env: Env, shelterId: string) {
   const db = env.DB;
   // This batch also takes away what a step in progress needs to add anything: the feed's 'active' and the post's row.
   await db.batch([
-    db.prepare("UPDATE shelter_feeds SET status = 'no_permission', checked_at = NULL, last_error = NULL WHERE shelter_id = ?").bind(shelterId),
+    db
+      .prepare("UPDATE shelter_feeds SET declined_at = CASE status WHEN 'active' THEN ? ELSE declined_at END, status = 'no_permission', checked_at = NULL, last_error = NULL WHERE shelter_id = ?")
+      .bind(nowIso(), shelterId),
     db.prepare("DELETE FROM feed_posts WHERE shelter_id = ? AND state = 'new' AND pet_id IS NULL").bind(shelterId),
     // Without its hash, the edit counts as one again.
     db.prepare(`UPDATE feed_posts SET ${BACK}, caption_hash = '' WHERE shelter_id = ? AND state = 'new'`).bind(shelterId),

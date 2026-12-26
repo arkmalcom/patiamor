@@ -199,6 +199,11 @@ INSERT OR IGNORE INTO case_updates (id, case_id, body, created_by, created_at) V
   ('seed-case-update-morena', 'seed-case-morena', 'Ya tenemos la fecha de la cirugía: la semana que viene. ¡Gracias a quienes ya ayudaron!', 'seed-vol-gazcue',
    strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 days'));
 
+-- However long ago they were added, both stay in view: Morena with recent news, and Ceniza quiet for 15 days, so the
+-- morning job asks its shelter how she is (migration 0031).
+UPDATE cases SET active_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 days') WHERE id = 'seed-case-morena' AND active_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-14 days');
+UPDATE cases SET active_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-15 days') WHERE id = 'seed-case-ceniza' AND active_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days');
+
 -- Lost and found (migration 0026): one animal lost and one found, posted by the same sample shelter (its
 -- public phone is the number people call). Fictional.
 INSERT OR IGNORE INTO lost_found (id, shelter_id, kind, species, name, sex, description, place_id, seen_on, status, created_by, published_at, active_at) VALUES
@@ -224,6 +229,11 @@ INSERT OR IGNORE INTO shelters (id, slug, name, description, place_id, website, 
 INSERT OR IGNORE INTO shelter_feeds (shelter_id, handle, status, note, added_by) VALUES
   ('seed-huellas-sol', 'huellas.sol.ejemplo', 'active', 'Cuenta de ejemplo.', 'seed-feed-admin'),
   ('seed-patas-nube', 'patas.nube.ejemplo', 'active', 'Cuenta de ejemplo.', 'seed-feed-admin');
+-- One still to be asked for its yes. Its chat is the project's own account, so the message can be tried without writing to
+-- a real shelter, and its date puts it first in line.
+INSERT OR IGNORE INTO shelters (id, slug, name, description, place_id, status) VALUES
+  ('seed-refugio-prueba', 'refugio-de-prueba-ejemplo', 'Refugio de Prueba (ejemplo)', 'Cuenta de ejemplo: su chat es el de Patiamor.', 'gazcue-distrito-nacional', 'unclaimed');
+INSERT OR IGNORE INTO shelter_feeds (shelter_id, handle, note, created_at) VALUES ('seed-refugio-prueba', 'patiamorrd', 'Cuenta de ejemplo.', '2026-01-01T00:00:00Z');
 INSERT OR IGNORE INTO pets (id, species, listed_by, shelter_id, place_id, name, sex, birth_date, birth_date_estimated, size, energy, good_with_kids, good_with_dogs, good_with_cats,
   vaccinated, sterilized, dewormed, story, needs, status, published_at, source_url, source_at, updated_at) VALUES
   ('seed-imp-luna', 'perro', 'seed-feed-admin', 'seed-huellas-sol', 'gazcue-distrito-nacional', 'Luna', 'hembra', date('now', '-2 years'), 1, 'mediano', NULL, 1, 1, NULL, 1, 0, 1,

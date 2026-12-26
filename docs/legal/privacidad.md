@@ -1,6 +1,6 @@
 # Política de privacidad de Patiamor
 
-**Última actualización:** 24 de diciembre de 2026
+**Última actualización:** 25 de diciembre de 2026
 
 Patiamor es una plataforma gratuita para encontrar perros y gatos en adopción en la República Dominicana. Une a personas que quieren adoptar con refugios y rescatistas. Esta política explica qué datos tuyos guardamos, para qué, con quién los compartimos y qué puedes pedirnos. La escribimos en lenguaje sencillo a propósito.
 
@@ -53,13 +53,13 @@ No compartimos tus datos con nadie más, y nunca los vendemos.
 
 ## Los datos de los refugios y de sus animales
 
-Las fichas de los animales (fotos, historia, salud, compatibilidad, zona) son públicas: para eso existen. De un refugio mostramos su nombre y su zona; de uno que no se ha registrado, también una frase sobre lo que hace, su sitio web y un enlace a su Instagram. Si un refugio verificado añade cuentas para donaciones, cualquiera puede ver el banco, el número, el titular y, si lo puso, su cédula o RNC; si reclamó su página con un código, solo después de que las confirmemos con él. Las fotos que suben los refugios se limpian antes de guardarse: les quitamos los datos ocultos del archivo, como la ubicación GPS. Noventa días después de que un animal se adopta, borramos todas sus fotos menos la principal.
+Las fichas de los animales (fotos, historia, salud, compatibilidad, zona) son públicas: para eso existen. De un refugio mostramos lo que puso en la parte pública de su registro: nombre, zona, descripción, horario, teléfono, sitio web e Instagram. De uno que no se ha registrado, solo su nombre, su zona, una frase sobre lo que hace, su sitio web y un enlace a su Instagram. Si un refugio verificado añade cuentas para donaciones, cualquiera puede ver el banco, el número, el titular y, si lo puso, su cédula o RNC; si reclamó su página con un código, solo después de que las confirmemos con él. Las fotos que suben los refugios se limpian antes de guardarse: les quitamos los datos ocultos del archivo, como la ubicación GPS. Noventa días después de que un animal se adopta, borramos todas sus fotos menos la principal.
 
 ## Lo que leemos de Instagram
 
 Muchos refugios y rescatistas ya publican a sus animales en Instagram y no quieren publicar dos veces. Por eso, si un refugio nos da permiso, Patiamor lee sus publicaciones para mostrar los animales que ofrece en adopción. Sin su permiso no las leemos ni copiamos sus fotos: solo ponemos un enlace a su cuenta.
 
-- **Quién da el permiso.** El refugio se lo dice al equipo de Patiamor, que anota quién lo dio, cómo y cuándo (solo lo ve el equipo). Si ya reclamó su página, también puede darlo o quitarlo desde el portal.
+- **Quién da el permiso.** Quien maneja el refugio, de una de estas formas: al registrarlo con su Instagram, al reclamar su página (las dos lo dicen ahí mismo), al activarlo en el portal o diciéndoselo al equipo de Patiamor. Guardamos quién lo dio, cómo y cuándo (solo lo ve el equipo). Puede quitarlo cuando quiera, desde el portal o escribiéndonos.
 - **Qué leemos y de dónde.** Las publicaciones públicas (fotos, texto, enlace y fecha) y el nombre, el usuario, la biografía y el sitio web de cada cuenta con permiso. Se lo pedimos a Instagram por su API oficial, desde la cuenta del proyecto. No entramos a ninguna cuenta ni copiamos sus páginas con programas. Revisamos cada una varias veces al día.
 - **Qué copiamos de un anuncio de adopción.** Hasta tres fotos (las convertimos y les quitamos los datos ocultos, como la ubicación; de un afiche usamos solo la parte de la foto que no lleva letras y, si no se puede separar, una persona decide antes de mostrarlo), las palabras del refugio sobre el animal (cortadas a 700 letras, sin etiquetas, enlaces, correos ni frases con usuarios, teléfonos, cuentas de banco o dinero), el enlace y la fecha de la publicación, y lo que el texto dice del animal, como su edad o si está vacunado. Lo que el texto no dice queda como «sin confirmar»: no lo inventamos. Todo esto ya es público en Instagram.
 - **Qué guardamos del resto de publicaciones** (ventas, ayudas, animales perdidos, eventos, animales que murieron o ya se adoptaron): solo el enlace, la fecha, una huella del texto (un código con el que no se puede reconstruir) y el motivo por el que no son una adopción. El texto y los enlaces de las fotos se borran cuando se lee la publicación o, si la tiene que revisar una persona, cuando esa persona decide. Una publicación que dice que un animal ya se adoptó o murió solo sirve para quitarlo de la lista.

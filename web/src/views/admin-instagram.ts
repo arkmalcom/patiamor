@@ -1,4 +1,4 @@
-import { AtSign, CircleAlert, Eye, ExternalLink, Landmark, Plus, RefreshCw, UserCheck } from 'lucide';
+import { AtSign, CircleAlert, Eye, ExternalLink, Landmark, MessageCircle, Plus, RefreshCw, UserCheck } from 'lucide';
 import { api, ApiError, type AdminAccounts, type AdminClaim, type AdminFeed, type AdminPost, type FeedAdd, type FeedProblem } from '../api';
 import { frameFor, type PetSummary, type Place } from '../data';
 import { $, $$, html, icon, mount, type Raw } from '../dom';
@@ -15,7 +15,8 @@ import { accountList, bindCopyAccounts } from './profile';
 
 // /refugio/admin/instagram: what the reading of shelters' Instagram posts needs from a person. In the order
 // it matters: problems that stop it, animals to look at, claims to decide, bank accounts to confirm (only when
-// there are any), and the Instagram accounts themselves, read only once their shelter says yes.
+// there are any), and the Instagram accounts themselves, read only once their shelter says yes. That yes is asked
+// for in Instagram's own chat, which no app can start: from here, one tap copies the message and opens it.
 
 const ADD_ERRORS = ['invalid_handle', 'invalid_name', 'invalid_place', 'note_required', 'already_added', 'removed_by_request'];
 
@@ -134,8 +135,12 @@ const feedNews = (f: AdminFeed) =>
     .filter(Boolean)
     .join(' · ');
 
+/** Where an account stands on the way to its shelter's yes. */
+const stage = (f: AdminFeed) => (f.status === 'active' ? 'reading' : f.declinedAt ? 'declined' : f.wroteAt ? 'asked' : 'toAsk');
+
 function feedCard(f: AdminFeed): Raw {
-  const silent = f.status === 'no_permission';
+  const at = stage(f);
+  const news = at === 'reading' ? feedNews(f) : at === 'asked' ? t('feeds.asked.when', { when: ago(f.wroteAt!) }) : at === 'declined' ? t('feeds.declined.when', { when: ago(f.declinedAt!) }) : '';
   return html`
     <li class="portal-card feed-account" id="feed-${f.shelterId}" tabindex="-1">
       <div class="portal-card__head">
@@ -144,20 +149,40 @@ function feedCard(f: AdminFeed): Raw {
           <h4 class="portal-card__name"><a href="/refugios/${encodeURIComponent(f.slug)}">${f.name}</a></h4>
           <span class="portal-card__place"><a href="https://instagram.com/${f.handle}" target="_blank" rel="noopener noreferrer">@${f.handle}</a>${f.place ? ` · ${f.place}` : ''}</span>
         </div>
-        ${silent ? '' : feedChip(f)}
+        ${at === 'reading' ? feedChip(f) : ''}
       </div>
-      ${silent ? '' : html`<p class="feed-account__news">${feedNews(f)}</p>`}
+      ${news ? html`<p class="feed-account__news">${news}</p>` : ''}
       ${f.lastError ? html`<p class="portal-card__reason">${f.lastError}</p>` : ''}
       ${f.note ? html`<p class="feed-account__note">${f.note}</p>` : ''}
+      ${at === 'toAsk' ? askForm(f) : ''}
+      ${at === 'asked'
+        ? html`<div class="portal-decide__actions">
+            <button class="button button--primary button--small" type="button" data-permit="${f.shelterId}">${t('feeds.asked.yes')}</button>
+            <button class="button button--outline button--small" type="button" data-declined="${f.shelterId}">${t('feeds.asked.no')}</button>
+          </div>`
+        : ''}
       <div class="row-actions">
-        ${silent
-          ? html`<button class="button button--ghost button--small" type="button" data-permit="${f.shelterId}">${t('feeds.permit.cta')}</button>`
-          : html`<button class="button button--ghost button--small" type="button" data-check="${f.shelterId}">${icon(RefreshCw, 16)}${t('feeds.accounts.check')}</button>
-              <button class="button button--ghost button--small" type="button" data-stop="${f.shelterId}">${t('feeds.stop.cta')}</button>`}
+        ${at === 'reading'
+          ? html`<button class="button button--ghost button--small" type="button" data-check="${f.shelterId}">${icon(RefreshCw, 16)}${t('feeds.accounts.check')}</button>
+              <button class="button button--ghost button--small" type="button" data-stop="${f.shelterId}">${t('feeds.stop.cta')}</button>`
+          : at === 'asked'
+            ? html`<button class="button button--ghost button--small" type="button" data-unsent="${f.shelterId}">${t('feeds.asked.unsent')}</button>`
+            : html`<button class="button button--ghost button--small" type="button" data-permit="${f.shelterId}">${t('feeds.permit.cta')}</button>`}
         ${f.shelterStatus === 'unclaimed' ? html`<button class="button button--ghost button--small button--danger" type="button" data-remove="${f.shelterId}">${t('feeds.accounts.remove')}</button>` : ''}
       </div>
     </li>`;
 }
+
+/** The message that asks for the yes, and the link that copies it and opens the chat. In a form, so what is changed
+ *  in it outlives a redraw. */
+const askForm = (f: AdminFeed): Raw => html`
+  <form class="feed-account__ask" id="ask-${f.shelterId}">
+    <details class="more">
+      <summary>${t('feeds.ask.message')}</summary>
+      <textarea class="field__input field__input--area" rows="12" maxlength="1000" aria-label="${t('feeds.ask.messageLabel', { name: f.name })}">${f.message ?? t('feeds.ask.default', { name: f.name, site: location.host })}</textarea>
+    </details>
+  </form>
+  <a class="button button--primary" href="https://ig.me/m/${f.handle}" target="_blank" rel="noopener noreferrer" data-ask="${f.shelterId}">${icon(MessageCircle, 18)}${t('feeds.ask.cta')}</a>`;
 
 const addForm = (): Raw => html`
   <form class="portal-form feeds__add" id="feed-add" novalidate>
@@ -195,8 +220,8 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
     return mount(root, html`<p class="loading-note" role="alert">${t('auth.err.network')}</p>`);
   }
   const { problem, feeds, review, claims, accounts } = data;
-  const read = feeds.filter((f) => f.status !== 'no_permission');
-  const silent = feeds.filter((f) => f.status === 'no_permission');
+  const [read, toAsk, asked, declined] = (['reading', 'toAsk', 'asked', 'declined'] as const).map((s) => feeds.filter((f) => stage(f) === s));
+  const today = feeds.filter((f) => f.wroteAt && new Date(f.wroteAt).toDateString() === new Date().toDateString()).length;
   const again = (to: string | null = null) => void renderAdminFeeds(root, to);
   // What someone is writing outlives the redraw: a check takes several seconds. A form already sent (it's disabled) starts over.
   const writing = $$<HTMLFormElement>('form', root).filter((f) => !f.querySelector(':disabled'));
@@ -226,13 +251,28 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
           : ''}
         <section aria-labelledby="feeds-accounts">
           <h2 class="section-title" id="feeds-accounts" tabindex="-1">${t('feeds.accounts.title')}</h2>
+          ${toAsk.length
+            ? html`<h3 class="form-subsection__title" id="feeds-to-ask" tabindex="-1">${t('feeds.toAsk', { n: toAsk.length })}</h3>
+                <p>${t('feeds.toAsk.note')}${today ? ` ${t('feeds.toAsk.today', { n: today })}` : ''}</p>
+                <ul class="portal-list">${feedCard(toAsk[0])}</ul>
+                ${toAsk.length > 1
+                  ? html`<details class="more feeds__more">
+                      <summary>${toAsk.length === 2 ? t('feeds.toAsk.rest1') : t('feeds.toAsk.rest', { n: toAsk.length - 1 })}</summary>
+                      <ul class="portal-list">${toAsk.slice(1).map(feedCard)}</ul>
+                    </details>`
+                  : ''}`
+            : ''}
+          ${asked.length
+            ? html`<h3 class="form-subsection__title" id="feeds-asked" tabindex="-1">${t('feeds.asked', { n: asked.length })}</h3>
+                <ul class="portal-list">${asked.map(feedCard)}</ul>`
+            : ''}
           <h3 class="form-subsection__title">${t('feeds.accounts.reading', { n: read.length })}</h3>
           ${read.length ? html`<ul class="portal-list">${read.map(feedCard)}</ul>` : html`<p class="passed__empty">${t('feeds.accounts.empty')}</p>`}
-          ${silent.length
-            ? html`<details class="more feeds__silent">
-                <summary><h3 class="form-subsection__title">${t('feeds.accounts.silent', { n: silent.length })}</h3></summary>
-                <p>${t('feeds.accounts.silentNote')}</p>
-                <ul class="portal-list">${silent.map(feedCard)}</ul>
+          ${declined.length
+            ? html`<details class="more feeds__more">
+                <summary><h3 class="form-subsection__title">${t('feeds.declined', { n: declined.length })}</h3></summary>
+                <p>${t('feeds.declined.note')}</p>
+                <ul class="portal-list">${declined.map(feedCard)}</ul>
               </details>`
             : ''}
           ${addForm()}
@@ -240,7 +280,7 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
       </section>`,
   );
   if (focus) {
-    const target = root.querySelector<HTMLElement>(`#${focus}`);
+    const target = root.querySelector<HTMLElement>(`#${focus}`) ?? $('#feeds-accounts', root);
     target?.closest('details')?.setAttribute('open', '');
     target?.focus({ preventScroll: true });
   }
@@ -311,6 +351,45 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
         b.disabled = false;
         toast(failText(err));
       }
+    }),
+  );
+
+  // Asking for the yes. The link opens the chat by itself, without waiting for the copy: a phone allows that only in the tap.
+  const noteAsk = async (f: AdminFeed, step: Parameters<typeof api.adminAskFeed>[1], to: string, said = '', undo?: { label: string; run: () => void }) => {
+    try {
+      await api.adminAskFeed(f.shelterId, step);
+      if (said) toast(said, undo);
+      again(to);
+    } catch (err) {
+      toast(failText(err));
+    }
+  };
+  $$<HTMLAnchorElement>('[data-ask]', root).forEach((a) =>
+    a.addEventListener('click', async () => {
+      const f = feeds.find((x) => x.shelterId === a.dataset.ask)!;
+      const box = $<HTMLTextAreaElement>('textarea', $(`#ask-${f.shelterId}`, root));
+      const message = box.value.trim();
+      try {
+        await navigator.clipboard.writeText(message);
+      } catch {
+        box.closest('details')!.open = true;
+        box.select();
+        return toast(t('external.copyFailed'));
+      }
+      void noteAsk(f, { wrote: true, message }, 'feeds-to-ask', t('feeds.ask.done', { name: f.name }));
+    }),
+  );
+  $$<HTMLButtonElement>('[data-unsent]', root).forEach((b) =>
+    b.addEventListener('click', () => {
+      const f = feeds.find((x) => x.shelterId === b.dataset.unsent)!;
+      void noteAsk(f, { wrote: false }, 'feeds-to-ask', t('feeds.asked.unsentDone', { name: f.name }));
+    }),
+  );
+  $$<HTMLButtonElement>('[data-declined]', root).forEach((b) =>
+    b.addEventListener('click', () => {
+      const f = feeds.find((x) => x.shelterId === b.dataset.declined)!;
+      const undo = { label: t('deck.undo'), run: () => void noteAsk(f, { declined: false }, 'feeds-asked') };
+      void noteAsk(f, { declined: true }, 'feeds-asked', t('feeds.declined.done', { name: f.name }), undo);
     }),
   );
 
@@ -406,7 +485,7 @@ function askWhoSaidYes(f: AdminFeed, opener: HTMLElement, done: () => void) {
       <p>${t('feeds.permit.body', { handle: f.handle })}</p>
       <label class="field">
         <span class="field__label">${t('feeds.permit.note')}</span>
-        <textarea class="field__input field__input--area" name="note" rows="2" maxlength="500" aria-describedby="feed-permit-hint"></textarea>
+        <textarea class="field__input field__input--area" name="note" rows="2" maxlength="500" aria-describedby="feed-permit-hint">${f.wroteAt ? t('feeds.permit.fromChat', { handle: f.handle, date: formatDate(new Date().toLocaleDateString('sv')) }) : ''}</textarea>
         <span class="field__hint" id="feed-permit-hint">${t('feeds.permit.noteHint')}</span>
       </label>
       <p class="form-error" role="alert" hidden data-error></p>

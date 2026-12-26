@@ -80,9 +80,22 @@ jobs:
         run: npx wrangler deploy
 
       - name: Smoke test
+        # Bot Fight Mode answers GitHub's machines on patiamor.com with a robot check (403) before the app runs, and the
+        # free plan has no exceptions. So the app is asked at its workers.dev address, switched on for these seconds only:
+        # the trap switches it off, and so does every `wrangler deploy`. On patiamor.com, that robot check counts as up.
+        env:
+          APP_URL: https://patiamor.patiamor-api.workers.dev
         run: |
+          workers_dev() {
+            curl -fsS -o /dev/null -X PATCH -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --json "{\"subdomain\":{\"enabled\":$1,\"previews_enabled\":false}}" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/workers/patiamor"
+          }
+          trap 'workers_dev false || echo "::warning::$APP_URL is still on; the next deploy switches it off"' EXIT
+          workers_dev true || { echo "::error::Deployed, but not checked: Cloudflare didn't switch on $APP_URL"; exit 1; }
           for i in $(seq 1 10); do
-            if curl -fsS "$PROD_URL/api/health" | grep -q '"ok":true'; then echo "healthy"; exit 0; fi
+            app=$(curl -sS "$APP_URL/api/health" || true)
+            site=$(curl -sS -o /dev/null -w '%{http_code} %header{cf-mitigated}' "$PROD_URL/api/health" || true)
+            if [[ $app == *'"ok":true'* && $site =~ ^(200 |403 challenge)$ ]]; then echo "healthy (patiamor.com: $site)"; exit 0; fi
             sleep 6
           done
-          echo "::error::Production health check failed. Roll back with: wrangler rollback (see the Cloudflare skill)"; exit 1
+          echo "::error::Production health check failed: the app said '${app:0:200}' and patiamor.com answered '$site'. Roll back with: wrangler rollback (see the Cloudflare skill)"; exit 1

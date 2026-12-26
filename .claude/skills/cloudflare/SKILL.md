@@ -21,7 +21,7 @@ Both exist so a slip can't take down production or lose real shelters' data.
 | `prod` | production | `patiamor` | `patiamor-db` (real data only) | https://patiamor.com |
 
 Two cron triggers (`triggers.crons`) run in each environment; `scheduled` in `api/src/index.ts` tells them apart by their pattern:
-- `0 12 * * *` (8:00 in the DR), the morning job: the summaries and "Avísame" alerts in `api/src/digest.ts`, and `trimPhotos` in `api/src/lifecycle.ts`, which deletes R2 objects by design, as the approved photo cost plan says.
+- `0 12 * * *` (8:00 in the DR), the morning job: the summaries, help-case reminders and "Avísame" alerts in `api/src/digest.ts`, and `trimPhotos` in `api/src/lifecycle.ts`, which deletes R2 objects by design, as the approved photo cost plan says.
 - `*/5 * * * *`, the Instagram reader (`feedStep` in `api/src/feeds/sync.ts`; the contract is `docs/aggregator.md`): one small step per run.
 
 The free plan allows 5 cron triggers per account, so 4 are taken. Test one locally with `cf dev --test-scheduled`, then open `/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*` (`/__scheduled` gives you the app's own page instead, because of the single-page fallback). On staging, an admin can run the morning job from Administración → Herramientas ("Enviar ahora el resumen de la mañana") and a feed check from Administración → Instagram.
@@ -53,7 +53,7 @@ The app uses real paths (/mascota/<id>, /lista…), not hash routes. `assets.not
 
 The edge rule (PAT-30) is the layer that stops floods before they count against the request quota, and it needs patiamor.com.
 
-Bot Fight Mode is on for patiamor.com (seen 2026-12-25). It answers 403 to machines in data centers, so the production smoke test in GitHub fails even when the deploy is fine: check the site from here before thinking of a rollback. It could also stop Meta's servers from fetching a picture there. It's all or nothing on the free plan (no exceptions by rule), and staging's workers.dev address isn't behind it.
+Bot Fight Mode is on for patiamor.com (seen 2026-12-25). It answers machines in data centers with a robot check (403, `cf-mitigated: challenge`) before the app runs. It could also stop Meta's servers from fetching a picture there. The free plan has no exceptions by rule, and workers.dev addresses aren't behind it. So the production smoke test in GitHub, which it turned red on 2026-12-25 though both deploys were fine, asks the app at `patiamor.patiamor-api.workers.dev`, which `deploy-prod.yml` switches on for those seconds only and any `wrangler deploy` switches off; from patiamor.com it takes that robot check as "up". A red smoke test is a real failure again: read its message.
 
 Pet photos live in R2, bound as `PHOTOS`. Staging uses `patiamor-photos-staging`, created 2026-10-13. Production uses `patiamor-photos`, which doesn't exist yet: creating it is a production resource, so ask first, and do it before the first production deploy. Both CI tokens have R2 read/write. Upload safeguards are documented in `api/src/photos.ts`.
 

@@ -452,6 +452,47 @@ describe('the order posts are read in', () => {
   });
 });
 
+describe('an animal posted again', () => {
+  const first = reading({ name: 'Panda', sex: 'hembra', size: 'pequeno', dewormed: true });
+  const second = reading({ name: 'Panda', sex: 'macho', birthDate: '2026-07-01', vaccinated: true });
+  /** `old` is read first, then `now` (four days newer, unless the test says otherwise). */
+  async function twice(now: ReturnType<typeof reading>, over: { edit?: boolean; days?: number } = {}) {
+    const s = await unclaimed();
+    const source = feedOf([post(`old-${s.id}`, 'Panda está enferma', 5)]);
+    const deps = fakeDeps({ 'Panda está enferma': first, 'Panda ya está listo': now });
+    await check(s.id, source);
+    await readWaiting(env, 1, deps);
+    if (over.edit) await env.DB.prepare("UPDATE pets SET story = 'Escrito por una persona.', updated_at = ? WHERE shelter_id = ?").bind(daysAgo(2), s.id).run();
+    source.posts.unshift(post(`now-${s.id}`, 'Panda ya está listo', over.days ?? 1));
+    await check(s.id, source);
+    await readWaiting(env, 1, deps);
+    const pets = await petsOf(s.id);
+    expect(pets).toHaveLength(1);
+    return pets[0];
+  }
+
+  it('is told by its newest post, and what that one leaves out stays', async () => {
+    const pet = await twice(second);
+    expect(pet).toMatchObject({ sex: 'macho', birth_date: '2026-07-01', size: 'pequeno', vaccinated: 1, dewormed: 1, story: 'Panda ya está listo' });
+    expect(pet.source_url).toContain('now-');
+  });
+
+  it('keeps what a person changed', async () => {
+    expect(await twice(second, { edit: true })).toMatchObject({ sex: 'hembra', vaccinated: 0, story: 'Escrito por una persona.' });
+  });
+
+  it('is not changed by a post nobody is sure about', async () => {
+    expect(await twice({ ...second, sure: false })).toMatchObject({ sex: 'hembra', vaccinated: 0, story: 'Panda está enferma', status: 'available' });
+  });
+
+  it('is not changed by an older post read late, as after a failed try', async () => {
+    const pet = await twice(second, { days: 9 });
+    expect(pet).toMatchObject({ sex: 'hembra', vaccinated: 0, story: 'Panda está enferma' });
+    expect(pet.source_url).toContain('old-');
+    expect(pet.source_at.slice(0, 10)).toBe(daysAgo(5).slice(0, 10));
+  });
+});
+
 describe('trying a post again', () => {
   it('waits ten minutes for the second try and a day for the third, then gives up', async () => {
     const s = await unclaimed();
@@ -501,6 +542,31 @@ describe('checking a feed again', () => {
     const later: string[] = [];
     await checkFeed(env, await feedRow(s.id), pages(later));
     expect(later).toHaveLength(1);
+  });
+
+  it('follows Instagram\'s pages, which carry a cursor and no link to the next one, back to 60 days', async () => {
+    const s = await unclaimed();
+    const token = { ...env, INSTAGRAM_USER_ID: '1', INSTAGRAM_TOKEN: 't' };
+    /** Serves `total` posts, one a day, 25 to a page, and counts the pages asked for. */
+    const pagesRead = async (total: number) => {
+      let asked = 0;
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+        asked++;
+        const from = Number(/after\((\d+)\)/.exec(new URL(String(url)).searchParams.get('fields')!)?.[1] ?? 0);
+        const data = Array.from({ length: Math.min(25, total - from) }, (_, i) => ({ id: `${s.id}-${from + i}`, caption: `Luna ${from + i}`, media_type: 'IMAGE', permalink: 'https://www.instagram.com/p/x/', timestamp: daysAgo(from + i + 0.5) }));
+        const after = from + 25 < total ? String(from + 25) : undefined;
+        return new Response(JSON.stringify({ business_discovery: { username: s.handle, media: { data, paging: { cursors: { after } } } } }));
+      });
+      try {
+        await env.DB.prepare('DELETE FROM feed_posts WHERE shelter_id = ?').bind(s.id).run();
+        const found = await checkFeed(token, await feedRow(s.id), readInstagram);
+        return { asked, found };
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    expect(await pagesRead(40)).toEqual({ asked: 2, found: 40 });
+    expect(await pagesRead(300)).toEqual({ asked: 3, found: 60 }); // the third page is already past 60 days
   });
 
   it('reads back to the oldest animal still listed, so an old post edited to "ADOPTADA" or deleted is noticed', async () => {

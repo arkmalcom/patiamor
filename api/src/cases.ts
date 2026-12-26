@@ -23,7 +23,9 @@ type C = Context<AppContext>;
 const SPECIES = ['perro', 'gato'] as const;
 export const NEEDS = ['cirugia', 'tratamiento', 'examenes', 'medicinas', 'recuperacion', 'otro'] as const;
 /** A case with no news for this long drops out of view until the shelter posts some. */
-export const STALE_DAYS = 60;
+export const STALE_DAYS = 30;
+/** And after this long, the morning job (digest.ts) asks the shelter how the animal is. */
+export const REMIND_DAYS = 14;
 /** Drafts and open cases a shelter can have at once. */
 const MAX_ACTIVE = 10;
 const MAX_UPDATES = 60;
@@ -38,7 +40,7 @@ const TRIM_BATCH = 200;
 const FRESH = `k.active_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${STALE_DAYS} days')`;
 /** A shelter whose cases donors may see: verified, a real shelter, with somewhere to give. */
 const SHELTER_OK = `s.status = 'verified' AND s.kind = 'shelter' AND s.donations_held = 0 AND EXISTS (SELECT 1 FROM shelter_donation_accounts a WHERE a.shelter_id = s.id)`;
-/** Who sees a case: open, with news in the last 60 days, from a shelter as above. `k` is cases, `s` shelters. */
+/** Who sees a case: open, with news in the last 30 days, from a shelter as above. `k` is cases, `s` shelters. */
 export const CASE_VISIBLE = `k.status = 'open' AND ${FRESH} AND ${SHELTER_OK}`;
 
 const COLUMNS = `k.id, k.species, k.name, k.need, k.cost_dop, k.status, k.pet_id, k.published_at, k.active_at, k.ended_at, k.outcome,
@@ -123,7 +125,7 @@ async function detail(db: D1Database, id: string): Promise<{ body: unknown; stat
   };
 }
 
-/** A case that was public and isn't now: it ended (with what happened), or it's paused (no news in 60 days,
+/** A case that was public and isn't now: it ended (with what happened), or it's paused (no news in 30 days,
  *  or the shelter has no accounts). Old links say so, never showing accounts. */
 async function ended(db: D1Database, id: string): Promise<{ body: unknown; status: 404 | 410 }> {
   const row = await db

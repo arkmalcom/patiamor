@@ -1,6 +1,6 @@
 # Patiamor Terms of Use
 
-**Last updated:** December 24, 2026
+**Last updated:** December 25, 2026
 
 This is an English translation of our Spanish terms of use, which are the original. If the two ever differ, the Spanish version applies.
 
@@ -29,7 +29,7 @@ Patiamor is a free platform that helps dogs and cats looking for a family in the
 
 ## Animals that come from Instagram
 
-Many shelters don't want to post twice. So, if a shelter gives us permission, Patiamor reads its public Instagram posts and shows the animals it offers for adoption.
+Many shelters don't want to post twice. So, if a shelter gives us permission, Patiamor reads its public Instagram posts and shows the animals it offers for adoption. If you run a shelter, you give it to us when you register it with its Instagram or claim its page, and you can withdraw it whenever you want from the portal.
 
 - Each animal shows the shelter's name and a link to the original post.
 - There are also pages for shelters that haven't registered, made from public information: name, area, one sentence about what they do, website and Instagram. They are marked "unclaimed": they are not verified, and Patiamor does not speak on the shelter's behalf.
@@ -37,7 +37,7 @@ Many shelters don't want to post twice. So, if a shelter gives us permission, Pa
 - The information comes from the text and photos of the post, read by a program. It may be out of date or wrong, and an animal's health that the post doesn't mention is shown as "unconfirmed". Confirm everything with the shelter before you decide. If you see a mistake, use «Reportar esta publicación» (report this listing) or write to us, and we will fix it or remove it.
 - The photos and texts remain the shelter's. If it prefers not to be on Patiamor, it writes to us and we remove its page with its animals and photos.
 - Instagram and Meta are not partners of Patiamor and do not endorse us.
-- If you run that shelter, you can **claim its page** with a code in its Instagram bio, or by leaving us your details so a person on the team reviews it. By claiming it you state that you really run it. If we approve it, you become the person who runs it, and from then on the rules below for those who post apply. If you claimed it with a code, the donation accounts you add aren't shown until a person on the team confirms them with the shelter. We may refuse a claim we can't confirm.
+- If you run that shelter, you can **claim its page** with a code in its Instagram bio, or by leaving us your details so a person on the team reviews it. By claiming it you state that you really run it and give us permission to read what it posts on Instagram. If we approve it, you become the person who runs it, and from then on the rules below for those who post apply. If you claimed it with a code, the donation accounts you add aren't shown until a person on the team confirms them with the shelter. We may refuse a claim we can't confirm.
 
 ## If you post animals (shelters, rescuers and private individuals)
 
@@ -50,7 +50,7 @@ To post by hand, your shelter must be approved and verified by the Patiamor team
 - Keeping your animals' status up to date, marking «En proceso» (in process), «Se fue a casa» (went home) or «Retirado» (withdrawn) when appropriate, and answering requests within a reasonable time.
 - Using adopters' data only for the adoption they wrote to you about, and not sharing it with anyone else.
 
-By uploading photos and text, you give us permission to show them on Patiamor and in the links shared for your animals, while they are posted and afterwards, as a record of their adoption. The content remains yours.
+By uploading photos and text, you give us permission to show them on Patiamor and in the links shared for your animals, while they are posted and afterwards, as a record of their adoption. The same goes for the photos and text of the animals that come from your Instagram. The content remains yours.
 
 ## What no one may do on Patiamor
 

@@ -3,7 +3,9 @@
 // its own field (capped), so the text never needs to talk about money. Shared by the form (to warn before
 // saving) and the API (which decides).
 
-const fold = (s: string) => s.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase();
+/** A number copied from a contact card brings its own dashes and invisible marks: "‪+1 (829) 555‑0134‬". */
+const plain = (s: string) => s.replace(/[\u2010-\u2015\u2212]/g, '-').replace(/[\u200b-\u200f\u202a-\u202e\u2060]/g, '');
+const fold = (s: string) => plain(s).normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase();
 
 /** What to look for, on accent-free lowercase text. */
 const WORDS: RegExp[] = [
@@ -46,6 +48,6 @@ const DATE = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}-\d{1,2}-\d{2,4})$/;
  *  (RD$35,000) never match. */
 export function contactNumbers(...texts: (string | null | undefined)[]): string[] {
   const found = new Set<string>();
-  for (const text of texts) for (const m of (text ?? '').matchAll(NUMBER)) if (!DATE.test(m[0])) found.add(m[0]);
+  for (const text of texts) for (const m of plain(text ?? '').matchAll(NUMBER)) if (!DATE.test(m[0])) found.add(m[0]);
   return [...found];
 }

@@ -2203,7 +2203,11 @@ html[data-route='profile'] .toast-region { bottom: calc(96px + env(safe-area-ins
 .feed-account .portal-card__name a { text-decoration-color: var(--rule-strong); text-decoration-thickness: 1.5px; }
 .feed-account__news, .feed-account__note { font-size: var(--text-s); color: var(--ink-2); overflow-wrap: anywhere; }
 .feeds__add { margin-top: 8px; }
-.feeds__silent > .portal-list { margin-top: 12px; }
+.feeds__more > .portal-list { margin-top: 12px; }
+.feeds > section > h3 { margin-top: 12px; }
+.feed-account__ask { width: 100%; }
+.feed-account > .button { padding-inline: 16px; white-space: normal; }
+.feed-account__ask textarea { width: 100%; field-sizing: content; }
 
 /* In the portal: the switch for reading the shelter's Instagram, and where an animal came from. */
 .feed-toggle { display: grid; gap: 6px; padding: 14px 16px; }

@@ -14,7 +14,7 @@ import { BRAND } from '../../web/src/brand';
 import { DEFAULT_FEE_CAP_DOP, MAX_FEE_DOP } from './listings';
 import { endReview, tellOwners } from './moderation';
 import { photoUrl } from './pets';
-import { insertPrivateLister, insertShelter, MAX_OWNED, readApplication } from './portal';
+import { insertPrivateLister, insertShelter, instagramTaken, MAX_OWNED, readApplication, readItsInstagram } from './portal';
 import { feedAdmin } from './feeds/admin';
 import { OPEN_STATUSES, PAUSED_SQL, requestsRestricted, WITHDRAW_WINDOW_DAYS } from './requests';
 
@@ -60,7 +60,7 @@ admin.get('/shelters', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT s.id, s.name, s.slug, s.description, s.place_id, s.phone, s.email, s.website, s.visit_hours, s.status, s.status_reason, s.created_at, s.fee_cap_dop, s.kind,
             v.id AS review_id, v.message AS review_message, v.created_at AS review_at,
-            a.contact_name, a.contact_phone, a.rnc, a.address, a.social, a.history, a.reference_name, a.reference_contact, a.reference_kind, a.more_references, a.submitted_at,
+            a.contact_name, a.contact_phone, a.rnc, a.address, a.instagram, a.social, a.history, a.reference_name, a.reference_contact, a.reference_kind, a.more_references, a.submitted_at,
             (SELECT group_concat(u.email, ', ') FROM shelter_members m JOIN users u ON u.id = m.user_id WHERE m.shelter_id = s.id AND m.role = 'owner') AS owners
        FROM shelters s LEFT JOIN shelter_applications a ON a.shelter_id = s.id
        LEFT JOIN shelter_reviews v ON v.shelter_id = s.id AND v.status = 'pending'
@@ -95,6 +95,7 @@ admin.get('/shelters', async (c) => {
             contactPhone: r.contact_phone,
             rnc: r.rnc,
             address: r.address,
+            instagram: r.instagram,
             social: JSON.parse(r.social ?? '[]') as string[],
             history: r.history,
             references: [{ name: r.reference_name, contact: r.reference_contact, kind: r.reference_kind }, ...(JSON.parse(r.more_references ?? '[]') as object[])],
@@ -134,7 +135,9 @@ admin.post('/shelters/:id/decision', async (c) => {
     db
       .prepare("UPDATE shelter_reviews SET status = 'lifted', decided_by = ?, decided_at = ? WHERE shelter_id = ? AND status = 'pending' AND ? = 'verified'")
       .bind(adminUser.id, now, id, rule.to),
+    ...(rule.to === 'verified' ? [readItsInstagram(db, id)] : []),
   ]);
+  const reads = rule.to === 'verified' && !!(await db.prepare("SELECT 1 FROM shelter_feeds WHERE shelter_id = ? AND status = 'active'").bind(id).first());
 
   forgetCatalogVersion(); // the shelter's pets appear or disappear at once here
 
@@ -142,7 +145,7 @@ admin.post('/shelters/:id/decision', async (c) => {
   const { results: owners } = await db.prepare("SELECT u.email FROM shelter_members m JOIN users u ON u.id = m.user_id WHERE m.shelter_id = ? AND m.role = 'owner'").bind(id).all<{ email: string }>();
   for (const o of owners) {
     if (!(await hasEmailBudget(db, 'shelter_decision'))) break;
-    await sendShelterDecisionEmail(c.env, o.email, { shelter: s.name, decision: rule.to, reason, portalUrl: `${appOrigin(c)}/refugio` }).catch((err) =>
+    await sendShelterDecisionEmail(c.env, o.email, { shelter: s.name, decision: rule.to, reason, reads, portalUrl: `${appOrigin(c)}/refugio` }).catch((err) =>
       console.error('shelter decision email failed', err),
     );
   }
@@ -491,6 +494,7 @@ admin.post('/shelters', async (c) => {
   if (error) return c.json({ error }, 400);
 
   const db = c.env.DB;
+  if (await instagramTaken(db, app.instagram)) return c.json({ error: 'instagram_taken' }, 409);
   const owner = await userForEmail(db, ownerEmail, app.contactName);
   const owned = await db.prepare("SELECT count(*) AS n FROM shelter_members m JOIN shelters s ON s.id = m.shelter_id WHERE m.user_id = ? AND m.role = 'owner' AND s.kind = 'shelter'").bind(owner.id).first<{ n: number }>();
   if ((owned?.n ?? 0) >= MAX_OWNED) return c.json({ error: 'too_many_shelters' }, 409);
@@ -503,7 +507,7 @@ admin.post('/shelters', async (c) => {
     db.prepare("INSERT INTO admin_actions (id, admin_id, action, subject_type, subject_id, note) VALUES (?, ?, 'shelter.register_for', 'shelter', ?, ?)").bind(crypto.randomUUID(), adminUser.id, id, `owner=${ownerEmail}`),
   ]);
   if (await hasEmailBudget(db, 'shelter_decision')) {
-    await sendShelterDecisionEmail(c.env, ownerEmail, { shelter: app.name, decision: 'verified', reason: null, portalUrl: `${appOrigin(c)}/refugio` }).catch((err) => console.error('shelter registered email failed', err));
+    await sendShelterDecisionEmail(c.env, ownerEmail, { shelter: app.name, decision: 'verified', reason: null, reads: !!app.instagram, portalUrl: `${appOrigin(c)}/refugio` }).catch((err) => console.error('shelter registered email failed', err));
   }
   return c.json({ shelter: { id, slug, name: app.name, status: 'verified' } }, 201);
 });
