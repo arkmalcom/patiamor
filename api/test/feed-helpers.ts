@@ -52,6 +52,6 @@ export const feedOf = (posts: FeedPost[]): ReadFeed & { posts: FeedPost[] } => {
   f.posts = posts;
   return f;
 };
-export const feedRow = async (id: string) => (await env.DB.prepare('SELECT shelter_id, handle, checked_at FROM shelter_feeds WHERE shelter_id = ?').bind(id).first<{ shelter_id: string; handle: string; checked_at: string | null }>())!;
+export const feedRow = async (id: string) => (await env.DB.prepare('SELECT shelter_id, handle, second_handle, checked_at FROM shelter_feeds WHERE shelter_id = ?').bind(id).first<{ shelter_id: string; handle: string; second_handle: string | null; checked_at: string | null }>())!;
 export const postRow = (id: string) => env.DB.prepare('SELECT * FROM feed_posts WHERE id = ?').bind(id).first<Record<string, any>>();
 export const petsOf = async (shelter: string) => (await env.DB.prepare('SELECT * FROM pets WHERE shelter_id = ?').bind(shelter).all<Record<string, any>>()).results;

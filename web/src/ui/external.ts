@@ -17,6 +17,9 @@ export const validHandle = (handle: string | null | undefined): handle is string
 
 const list = (items: string[]) => new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(items);
 
+/** A shelter's Instagram, or its two, for a sentence that already has the first "@": "huellas y @huellas.adopta". */
+export const accountNames = (f: { handle: string; secondHandle: string | null }) => list(f.secondHandle ? [f.handle, `@${f.secondHandle}`] : [f.handle]);
+
 /** The message to send: who they mean, and a question for each fact the post didn't give. Worded without
  *  the animal's sex, which may be unknown. */
 export function externalMessage(pet: PetSummary): string {

@@ -5,7 +5,7 @@ import { $, $$, html, icon, mount, type Raw } from '../dom';
 import { ago, failText, formatDate, t, type Key } from '../i18n';
 import { state } from '../store';
 import { age, photo } from '../ui/canvas';
-import { safeUrl, validHandle } from '../ui/external';
+import { accountNames, safeUrl, validHandle } from '../ui/external';
 import { back } from '../ui/menu';
 import { bindPlacePick, placePick } from '../ui/place-pick';
 import { closeSheet, openSheet } from '../ui/sheet';
@@ -138,6 +138,8 @@ const feedNews = (f: AdminFeed) =>
 /** Where an account stands on the way to its shelter's yes. */
 const stage = (f: AdminFeed) => (f.status === 'active' ? 'reading' : f.declinedAt ? 'declined' : f.wroteAt ? 'asked' : 'toAsk');
 
+const profileLink = (handle: string): Raw => html`<a href="https://instagram.com/${handle}" target="_blank" rel="noopener noreferrer">@${handle}</a>`;
+
 function feedCard(f: AdminFeed): Raw {
   const at = stage(f);
   const news = at === 'reading' ? feedNews(f) : at === 'asked' ? t('feeds.asked.when', { when: ago(f.wroteAt!) }) : at === 'declined' ? t('feeds.declined.when', { when: ago(f.declinedAt!) }) : '';
@@ -147,7 +149,7 @@ function feedCard(f: AdminFeed): Raw {
         <span class="shelter__mark" aria-hidden="true">${icon(AtSign, 22)}</span>
         <div>
           <h4 class="portal-card__name"><a href="/refugios/${encodeURIComponent(f.slug)}">${f.name}</a></h4>
-          <span class="portal-card__place"><a href="https://instagram.com/${f.handle}" target="_blank" rel="noopener noreferrer">@${f.handle}</a>${f.place ? ` · ${f.place}` : ''}</span>
+          <span class="portal-card__place">${profileLink(f.handle)}${f.secondHandle ? html` · ${profileLink(f.secondHandle)}` : ''}${f.place ? ` · ${f.place}` : ''}</span>
         </div>
         ${at === 'reading' ? feedChip(f) : ''}
       </div>
@@ -418,7 +420,7 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
   $$<HTMLButtonElement>('[data-stop]', root).forEach((b) =>
     b.addEventListener('click', () => {
       const f = feeds.find((x) => x.shelterId === b.dataset.stop)!;
-      askFirst(t('feeds.stop.title', { name: f.name }), t('feeds.stop.body', { handle: f.handle }), t('feeds.stop.confirm'), b, async () => {
+      askFirst(t('feeds.stop.title', { name: f.name }), t('feeds.stop.body', { handle: accountNames(f) }), t('feeds.stop.confirm'), b, async () => {
         await api.adminSetFeed(f.shelterId, { status: 'no_permission' });
         toast(t('feeds.stop.done', { name: f.name }));
         again(`feed-${f.shelterId}`);
@@ -429,7 +431,7 @@ export async function renderAdminFeeds(root: HTMLElement, focus: string | null =
     b.addEventListener('click', () => {
       const f = feeds.find((x) => x.shelterId === b.dataset.remove)!;
       const n = f.published + f.review;
-      askFirst(t('feeds.remove.title', { name: f.name }), t(n ? 'feeds.remove.body' : 'feeds.remove.bodyNone', { handle: f.handle, n }), t(n ? 'feeds.remove.confirm' : 'feeds.remove.confirmNone'), b, async () => {
+      askFirst(t('feeds.remove.title', { name: f.name }), t(n ? 'feeds.remove.body' : 'feeds.remove.bodyNone', { handle: accountNames(f), n }), t(n ? 'feeds.remove.confirm' : 'feeds.remove.confirmNone'), b, async () => {
         const r = await api.adminRemoveFeed(f.shelterId);
         toast(t(r.removed ? 'feeds.remove.done' : 'feeds.remove.doneNone', { name: f.name, n: r.removed }));
         again('feeds-accounts');
@@ -482,7 +484,7 @@ function askWhoSaidYes(f: AdminFeed, opener: HTMLElement, done: () => void) {
   const dialog = openSheet(
     t('feeds.permit.title', { name: f.name }),
     html`<form class="outcome__form" id="feed-permit" novalidate>
-      <p>${t('feeds.permit.body', { handle: f.handle })}</p>
+      <p>${t('feeds.permit.body', { handle: accountNames(f) })}</p>
       <label class="field">
         <span class="field__label">${t('feeds.permit.note')}</span>
         <textarea class="field__input field__input--area" name="note" rows="2" maxlength="500" aria-describedby="feed-permit-hint">${f.wroteAt ? t('feeds.permit.fromChat', { handle: f.handle, date: formatDate(new Date().toLocaleDateString('sv')) }) : ''}</textarea>

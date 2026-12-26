@@ -5,7 +5,7 @@ import { exports } from 'cloudflare:workers';
 import { checkFeed, feedSource, feedStep, readWaiting, READS_PER_DAY, stopReading, takeDownStale } from '../src/feeds/sync';
 import { readInstagram } from '../src/feeds/instagram';
 import { makeImage, type Made } from '../src/feeds/images';
-import { FeedError, type ReadFeed } from '../src/feeds/source';
+import { FeedError, type FeedPost, type ReadFeed } from '../src/feeds/source';
 import { trimPhotos } from '../src/lifecycle';
 import { vi } from 'vitest';
 import { AllowanceSpent, daysAgo, fakeDeps, feedOf, feedRow, petsOf, post, postRow, reading, unclaimed } from './feed-helpers';
@@ -621,6 +621,56 @@ describe('checking a feed again', () => {
     await check(s.id, source);
     expect((await petsOf(s.id))[0].status).toBe('withdrawn');
     expect(await postRow('m1')).toMatchObject({ state: 'ended', reason: 'deleted' });
+  });
+});
+
+describe('a shelter with two accounts', () => {
+  /** What each account serves, page by page; an Error is what Instagram answers for it. */
+  const accounts = (by: Record<string, FeedPost[][] | Error>) =>
+    (async (_e: unknown, handle: string, o?: { after?: string | null }) => {
+      const pages = by[handle], n = Number(o?.after ?? 0);
+      if (pages instanceof Error) throw pages;
+      return { account: { handle, name: 'x', bio: null, website: null }, posts: pages[n], next: n + 1 < pages.length ? String(n + 1) : null };
+    }) as ReadFeed;
+  const addSecond = (id: string, handle: string) => env.DB.prepare('UPDATE shelter_feeds SET second_handle = ? WHERE shelter_id = ?').bind(handle, id).run();
+  const readings = { 'Tito busca hogar': reading({ name: 'Tito' }), 'Tito sigue esperando': reading({ name: 'Tito' }), 'Luna en adopción': reading({ name: 'Luna' }), 'Luna ADOPTADA': reading({ kind: 'adopted', name: 'Luna' }) };
+
+  it('reads both, the one added later back to 60 days too, and an animal on both is one listing', async () => {
+    const s = await unclaimed();
+    const by = { [s.handle]: [[post('a1', 'Tito busca hogar', 5)]], 'adopciones.ejemplo': [[post('a2', 'Tito sigue esperando', 3)], [post('a3', 'Luna en adopción', 40)]] };
+    const step = async () => { const found = await checkFeed(env, await feedRow(s.id), accounts(by)); await readWaiting(env, 3, fakeDeps(readings)); return found; };
+    const status = async () => Object.fromEntries((await petsOf(s.id)).map((p) => [p.name, p.status]));
+    expect(await step()).toBe(1);
+    await addSecond(s.id, 'adopciones.ejemplo');
+    expect(await step()).toBe(2);
+    expect(await petsOf(s.id)).toHaveLength(2);
+    expect(await status()).toEqual({ Tito: 'available', Luna: 'available' });
+    expect([(await postRow('a1'))!.account, (await postRow('a3'))!.account]).toEqual([null, 'adopciones.ejemplo']);
+    expect(await step()).toBe(0); // the same posts again are not new
+
+    by['adopciones.ejemplo'][1] = [post('a3', 'Luna ADOPTADA', 40)];
+    await step();
+    expect(await status()).toEqual({ Tito: 'available', Luna: 'adopted' });
+  });
+
+  it('a post gone from one takes its animal down and leaves the other\'s alone, and one that fails doesn\'t stop the first', async () => {
+    const s = await unclaimed();
+    await addSecond(s.id, 'adopciones.2.ejemplo');
+    const by: Record<string, FeedPost[][] | Error> = { [s.handle]: [[post('g1', 'Tito busca hogar', 5), post('g2', 'Otra cosa', 2)]], 'adopciones.2.ejemplo': [[post('g3', 'Luna en adopción', 10)]] };
+    const step = async () => { await checkFeed(env, await feedRow(s.id), accounts(by)); await readWaiting(env, 3, fakeDeps(readings)); };
+    const status = async () => Object.fromEntries((await petsOf(s.id)).map((p) => [p.name, p.status]));
+    await step();
+    by[s.handle] = [[post('g2', 'Otra cosa', 2)]];
+    await step();
+    await step(); // missing twice in a row
+    expect(await status()).toEqual({ Tito: 'withdrawn', Luna: 'available' });
+
+    by[s.handle] = [[post('g4', 'Tito sigue esperando', 1), post('g2', 'Otra cosa', 2)]];
+    by['adopciones.2.ejemplo'] = new FeedError('not_found');
+    await expect(step()).rejects.toThrow();
+    expect(await postRow('g4')).toMatchObject({ state: 'new' });
+    expect(await env.DB.prepare('SELECT last_error FROM shelter_feeds WHERE shelter_id = ?').bind(s.id).first()).toEqual({ last_error: 'not_found' });
+    expect(await status()).toMatchObject({ Luna: 'available' });
   });
 });
 

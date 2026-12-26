@@ -2210,7 +2210,7 @@ html[data-route='profile'] .toast-region { bottom: calc(96px + env(safe-area-ins
 .feed-account__ask textarea { width: 100%; field-sizing: content; }
 
 /* In the portal: the switch for reading the shelter's Instagram, and where an animal came from. */
-.feed-toggle { display: grid; gap: 6px; padding: 14px 16px; }
+.feed-toggle { display: grid; gap: 6px; padding: 14px 16px; overflow-wrap: anywhere; }
 .feed-toggle > p { margin: 0; font-size: var(--text-s); text-wrap: pretty; }
 .imported-note { display: grid; gap: 8px; }
 .imported-note p { margin: 0; display: flex; gap: 8px; align-items: flex-start; text-wrap: pretty; }

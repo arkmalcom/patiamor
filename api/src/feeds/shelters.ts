@@ -22,8 +22,8 @@ const LAST_READ = 'CASE WHEN f.last_error IS NULL THEN f.checked_at END AS check
 
 /** The feed of a shelter as its members see it, or null when it has none. */
 export async function feedOf(db: DB, shelterId: string) {
-  const f = await db.prepare('SELECT handle, status, checked_at FROM shelter_feeds WHERE shelter_id = ?').bind(shelterId).first<{ handle: string; status: string; checked_at: string | null }>();
-  return f ? { handle: f.handle, status: f.status, checkedAt: f.checked_at } : null;
+  const f = await db.prepare('SELECT handle, second_handle, status, checked_at FROM shelter_feeds WHERE shelter_id = ?').bind(shelterId).first<{ handle: string; second_handle: string | null; status: string; checked_at: string | null }>();
+  return f ? { handle: f.handle, secondHandle: f.second_handle, status: f.status, checkedAt: f.checked_at } : null;
 }
 
 export const shelters = new Hono<AppContext>();

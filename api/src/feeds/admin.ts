@@ -22,14 +22,14 @@ export const feedAdmin = new Hono<AppContext>();
 const log = (db: D1Database, adminId: string, action: string, type: string, id: string, note: string | null = null) =>
   db.prepare('INSERT INTO admin_actions (id, admin_id, action, subject_type, subject_id, note) VALUES (?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), adminId, action, type, id, note);
 
-const FEED_SQL = `SELECT f.shelter_id, s.name, s.slug, pl.name AS place, s.status AS shelter_status, f.handle, f.status, f.note, f.message, f.wrote_at, f.declined_at, f.checked_at, f.last_error,
+const FEED_SQL = `SELECT f.shelter_id, s.name, s.slug, pl.name AS place, s.status AS shelter_status, f.handle, f.second_handle, f.status, f.note, f.message, f.wrote_at, f.declined_at, f.checked_at, f.last_error,
     (SELECT count(*) FROM pets d WHERE d.shelter_id = s.id AND d.source_url IS NOT NULL AND d.status IN ('available', 'reserved')) AS published,
     (SELECT count(*) FROM feed_posts p WHERE p.shelter_id = s.id AND p.state = 'review') AS review,
     (SELECT count(*) FROM feed_posts p WHERE p.shelter_id = s.id AND p.state = 'new') AS waiting
   FROM shelter_feeds f JOIN shelters s ON s.id = f.shelter_id JOIN places pl ON pl.id = s.place_id`;
-type FeedRow = { shelter_id: string; name: string; slug: string; place: string; shelter_status: string; handle: string; status: string; note: string | null; message: string | null; wrote_at: string | null; declined_at: string | null; checked_at: string | null; last_error: string | null; published: number; review: number; waiting: number };
+type FeedRow = { shelter_id: string; name: string; slug: string; place: string; shelter_status: string; handle: string; second_handle: string | null; status: string; note: string | null; message: string | null; wrote_at: string | null; declined_at: string | null; checked_at: string | null; last_error: string | null; published: number; review: number; waiting: number };
 const feedView = (r: FeedRow) => ({
-  shelterId: r.shelter_id, name: r.name, slug: r.slug, handle: r.handle, place: r.place, shelterStatus: r.shelter_status, status: r.status, note: r.note,
+  shelterId: r.shelter_id, name: r.name, slug: r.slug, handle: r.handle, secondHandle: r.second_handle, place: r.place, shelterStatus: r.shelter_status, status: r.status, note: r.note,
   message: r.message, wroteAt: r.wrote_at, declinedAt: r.declined_at, checkedAt: r.checked_at, lastError: r.last_error, published: r.published, review: r.review, waiting: r.waiting,
 });
 const feedFor = async (db: D1Database, shelterId: string) => {
@@ -115,7 +115,7 @@ feedAdmin.post('/feeds', async (c) => {
   if (!here && !name) return c.json({ error: 'invalid_name' }, 400);
   if (!here && !place) return c.json({ error: 'invalid_place' }, 400);
   if (permitted && !note) return c.json({ error: 'note_required' }, 400);
-  const taken = await db.prepare('SELECT status FROM shelter_feeds WHERE handle = ? OR shelter_id = ?').bind(handle, here ?? '').first<{ status: string }>();
+  const taken = await db.prepare('SELECT status FROM shelter_feeds WHERE handle = ?1 OR second_handle = ?1 OR shelter_id = ?2').bind(handle, here ?? '').first<{ status: string }>();
   if (taken) return c.json({ error: taken.status === 'removed' ? 'removed_by_request' : 'already_added' }, 409);
 
   const id = here ?? crypto.randomUUID();
@@ -178,7 +178,7 @@ feedAdmin.post('/feeds/:shelterId/ask', async (c) => {
 feedAdmin.post('/feeds/:shelterId/check', async (c) => {
   const id = c.req.param('shelterId');
   const db = c.env.DB;
-  const feed = await db.prepare('SELECT f.shelter_id, f.handle, f.status, f.checked_at FROM shelter_feeds f JOIN shelters s ON s.id = f.shelter_id WHERE f.shelter_id = ?').bind(id).first<{ shelter_id: string; handle: string; status: string; checked_at: string | null }>();
+  const feed = await db.prepare('SELECT f.shelter_id, f.handle, f.second_handle, f.status, f.checked_at FROM shelter_feeds f JOIN shelters s ON s.id = f.shelter_id WHERE f.shelter_id = ?').bind(id).first<{ shelter_id: string; handle: string; second_handle: string | null; status: string; checked_at: string | null }>();
   if (!feed) return c.json({ error: 'not_found' }, 404);
   if (feed.status !== 'active') return c.json({ error: 'not_active' }, 409);
   const source = feedSource(c.env);

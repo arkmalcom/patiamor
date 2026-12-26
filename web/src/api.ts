@@ -123,7 +123,7 @@ export interface PortalShelter {
   /** Its accounts wait for an admin to confirm them: the page was claimed with a code. Also only in that answer. */
   donationsHeld?: boolean;
   /** Its Instagram account, if we know it, and whether its posts are read (only in the one-shelter answer). */
-  feed?: { handle: string; status: 'no_permission' | 'active' | 'removed'; checkedAt: string | null } | null;
+  feed?: { handle: string; secondHandle: string | null; status: 'no_permission' | 'active' | 'removed'; checkedAt: string | null } | null;
 }
 
 /** What Patiamor needs to verify a shelter. Private: never shown to adopters. */
@@ -438,6 +438,8 @@ export interface AdminFeed {
   name: string;
   slug: string;
   handle: string;
+  /** Another account of the same shelter, read with the first. */
+  secondHandle: string | null;
   place: string | null;
   shelterStatus: ShelterStatus;
   /** 'no_permission': the shelter hasn't said yes to its posts being read. */
