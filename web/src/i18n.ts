@@ -1626,7 +1626,7 @@ export const es = {
   'feeds.ask.cta': 'Copiar y abrir su chat',
   'feeds.ask.done': 'Anotado: le escribiste a {name}.',
   'feeds.ask.default':
-    '¡Hola, {name}! Les escribo de {app} ({site}), una app dominicana, gratis y sin anuncios, para encontrar perros y gatos en adopción.\n\n¿Nos dan permiso para mostrar ahí los animales que ya publican en su Instagram? Saldrían con el nombre de ustedes y un enlace, y quien quiera adoptar les escribe directamente. No tienen que publicar nada dos veces.\n\nYa les hicimos una página, solo con información pública. Si prefieren que no esté, la quitamos.\n\nCon un «sí» nos basta, y lo pueden retirar cuando quieran.',
+    '¡Hola, {name}! Les escribo de {app} ({site}), una app para encontrar perros y gatos en adopción.\n\n¿Nos dan permiso para mostrar ahí los animales que ya publican en su Instagram? Saldrían con el nombre de ustedes y un enlace, y quien quiera adoptar les escribe directamente. No tienen que publicar nada dos veces.\n\nTambién pueden verificarse en la app y poner sus cuentas para donaciones, y así llegar a más gente. Lo hacemos para que más personas se animen a adoptar: para ustedes es completamente gratis, y no ponemos anuncios.\n\nCon un «sí» nos basta para empezar, y lo pueden retirar cuando quieran.',
   'feeds.asked': 'Esperando respuesta ({n})',
   'feeds.asked.when': 'Le escribiste {when}.',
   'feeds.asked.yes': 'Dijo que sí',
